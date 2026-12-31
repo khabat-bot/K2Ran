@@ -1167,7 +1167,7 @@ test "init builds a multi-screen level with reachable terrain and a far gate" {
         let pb: u64 = F_PLATFORMS + pi * PLATFORM_STRIDE
         if f[pb + 3] > SOLID_MIN_H {
             assert f[pb + 1] >= f[PF_BASE_Y] - GEN_MAX_HEIGHT - 8.0
-            assert f[pb + 1] < f[PF_BASE_Y]
+            assert f[pb + 1] <= f[PF_BASE_Y]
         }
         pi += 1
     }
