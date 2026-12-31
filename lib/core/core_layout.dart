@@ -5,7 +5,7 @@
 class CoreLayout {
   CoreLayout._();
 
-  static const int abiVersion = 2;
+  static const int abiVersion = 3;
 
   static const int floatsLen = 68672;
   static const int intsLen = 6688;
@@ -87,6 +87,20 @@ class CoreLayout {
   static const int piPrevBtn = 11;
   static const int piAirJumps = 12;
   static const int piDashDir = 13;
+  static const int piEvents = 14;
+
+  // Per-step event bits.
+  static const int evJump = 1;
+  static const int evDoubleJump = 2;
+  static const int evDash = 4;
+  static const int evShoot = 8;
+  static const int evHit = 16;
+  static const int evKill = 32;
+  static const int evHurt = 64;
+  static const int evGate = 128;
+  static const int evDeath = 256;
+  static const int evRoom = 512;
+  static const int evLand = 1024;
 
   // Logical game viewport height; width follows the device aspect ratio.
   static const double viewHeight = 720.0;

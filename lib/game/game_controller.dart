@@ -96,6 +96,7 @@ class GameController {
     required this.preset,
     required this.onRoomUnlocked,
     required this.onRunLost,
+    this.onEvents,
   });
 
   final CoreWorld world;
@@ -103,6 +104,7 @@ class GameController {
   final ControlPreset preset;
   final RoomUnlockedCallback onRoomUnlocked;
   final RunLostCallback onRunLost;
+  final ValueChanged<int>? onEvents;
 
   final ValueNotifier<HudState> hud = ValueNotifier(
     const HudState(
@@ -125,6 +127,7 @@ class GameController {
   int lastSavedRoom = -1;
   bool _deadNotified = false;
   double _accumulator = 0;
+  double _hitstop = 0;
 
   void startRun({
     required int seed,
@@ -138,6 +141,7 @@ class GameController {
     _accumulator = 0;
     world.init(seed: seed, roomIndex: roomIndex, width: viewWidth, height: viewHeight);
     lastSavedRoom = world.roomIndex;
+    _hitstop = 0;
     _publishHud(force: true);
   }
 
@@ -145,6 +149,14 @@ class GameController {
   void advance(double elapsedSeconds) {
     if (elapsedSeconds <= 0) return;
     if (elapsedSeconds > 0.1) elapsedSeconds = 0.1;
+    // Hitstop: freeze the simulation for a few frames on kills and damage so
+    // impacts have weight. The UI and audio keep running.
+    if (_hitstop > 0) {
+      _hitstop -= elapsedSeconds;
+      if (_hitstop < 0) _hitstop = 0;
+      _publishHud();
+      return;
+    }
     _accumulator += elapsedSeconds;
     var steps = 0;
     while (_accumulator >= fixedStep && steps < 4) {
@@ -204,6 +216,17 @@ class GameController {
       dashHeld: input.dashHeld,
       dt: dt,
     );
+
+    final events = world.events;
+    if (events != 0) {
+      onEvents?.call(events);
+      if ((events & CoreLayout.evHurt) != 0) {
+        _hitstop = 0.065;
+      } else if ((events & CoreLayout.evKill) != 0) {
+        _hitstop = 0.035;
+      }
+      if (_hitstop > 0) break;
+    }
 
     if (world.roomIndex != lastSavedRoom) {
       lastSavedRoom = world.roomIndex;

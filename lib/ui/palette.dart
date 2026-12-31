@@ -1,35 +1,25 @@
 import 'dart:ui';
 
-/// One cohesive palette shared by the painter, menus and overlays.
+/// K2Ran's whole look: a flat three-colour print palette.
+/// Ink for the world, bone for the player and platforms, vermilion for danger.
+/// Ochre and teal are small accents (gun/bullets and dash), never large fills.
 class K2Palette {
   K2Palette._();
 
-  static const Color bgDeep = Color(0xFF050913);
-  static const Color bg = Color(0xFF0A1124);
-  static const Color bgMid = Color(0xFF121F3D);
-  static const Color panel = Color(0xFF0F1B34);
-  static const Color panelHigh = Color(0xFF172847);
-  static const Color border = Color(0x26FFFFFF);
-  static const Color borderStrong = Color(0x4DFFFFFF);
+  static const Color ink = Color(0xFF0C0A08);
+  static const Color ink2 = Color(0xFF17130F);
+  static const Color ink2b = Color(0xFF201A14);
+  static const Color ink3 = Color(0xFF2A231C);
+  static const Color ink4 = Color(0xFF3B3228);
+  static const Color inkFaded = Color(0x990C0A08);
+  static const Color inkSoft = Color(0x590C0A08);
 
-  static const Color accent = Color(0xFF4DE1FF);
-  static const Color accentWarm = Color(0xFFFFB454);
-  static const Color accentHot = Color(0xFFFF5C7A);
-  static const Color accentGreen = Color(0xFF44F0B0);
+  static const Color bone = Color(0xFFEFE5CE);
+  static const Color boneDim = Color(0xFFA99D86);
+  static const Color boneGhost = Color(0x1FEFE5CE);
 
-  static const Color textMain = Color(0xFFF2F7FF);
-  static const Color textDim = Color(0xFF9FB2D6);
-  static const Color ink = Color(0xFF04070F);
-
-  static const Color terrain = Color(0xFF1B2A4A);
-  static const Color terrainDark = Color(0xFF111C33);
-  static const Color terrainTop = Color(0xFF3FDCC6);
-  static const Color platform = Color(0xFF33497A);
-  static const Color platformTop = Color(0xFF9BB8FF);
-
-  static const Color enemyCrawler = Color(0xFFFF9F45);
-  static const Color enemyFlyer = Color(0xFFC084FC);
-  static const Color enemyBrute = Color(0xFFFF4D6D);
-  static const Color bullet = Color(0xFFFFE27A);
-  static const Color particle = Color(0xFFC9EBFF);
+  static const Color vermilion = Color(0xFFD74B2A);
+  static const Color vermilionDark = Color(0xFF8E2E1B);
+  static const Color ochre = Color(0xFFE0A43A);
+  static const Color teal = Color(0xFF3F7F77);
 }

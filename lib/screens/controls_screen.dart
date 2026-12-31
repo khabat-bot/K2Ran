@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../audio/audio_service.dart';
 import '../game/controls_config.dart';
 import '../ui/palette.dart';
+import '../ui/pixel_ui.dart';
 
 class ControlsScreen extends StatefulWidget {
   const ControlsScreen({super.key, required this.config, required this.prefs});
@@ -29,62 +31,62 @@ class _ControlsScreenState extends State<ControlsScreen> {
     _config.saveTo(widget.prefs);
   }
 
-  Color _accentFor(ControlId id) {
+  Color _colorFor(ControlId id) {
     switch (id) {
+      case ControlId.fire:
+        return K2Palette.vermilion;
+      case ControlId.dash:
+        return K2Palette.teal;
+      case ControlId.aimStick:
+        return K2Palette.ochre;
       case ControlId.moveStick:
       case ControlId.jump:
-        return K2Palette.accent;
-      case ControlId.aimStick:
-      case ControlId.fire:
-        return K2Palette.accentWarm;
-      case ControlId.dash:
-        return K2Palette.accentGreen;
       case ControlId.moveLeft:
       case ControlId.moveRight:
-        return const Color(0xFF7DA2FF);
       case ControlId.pause:
-        return K2Palette.textDim;
+        return K2Palette.bone;
     }
   }
 
-  IconData _iconFor(ControlId id) {
+  String _shortLabel(ControlId id) {
     switch (id) {
       case ControlId.moveStick:
+        return 'MOVE';
       case ControlId.aimStick:
-        return Icons.control_camera_rounded;
-      case ControlId.jump:
-        return Icons.keyboard_double_arrow_up_rounded;
-      case ControlId.dash:
-        return Icons.fast_forward_rounded;
-      case ControlId.fire:
-        return Icons.bolt_rounded;
+        return 'AIM';
       case ControlId.moveLeft:
-        return Icons.chevron_left_rounded;
+        return '<';
       case ControlId.moveRight:
-        return Icons.chevron_right_rounded;
+        return '>';
+      case ControlId.jump:
+        return 'JUMP';
+      case ControlId.dash:
+        return 'DASH';
+      case ControlId.fire:
+        return 'FIRE';
       case ControlId.pause:
-        return Icons.pause_rounded;
+        return 'II';
     }
   }
 
   String _labelFor(ControlId id) {
     switch (id) {
       case ControlId.moveStick:
-        return 'Move stick';
+        return 'MOVE STICK';
       case ControlId.aimStick:
-        return 'Aim stick';
+        return 'AIM STICK';
       case ControlId.moveLeft:
-        return 'Move left';
+        return 'MOVE LEFT';
       case ControlId.moveRight:
-        return 'Move right';
+        return 'MOVE RIGHT';
       case ControlId.jump:
-        return 'Jump';
+        return 'JUMP';
       case ControlId.dash:
-        return 'Dash';
+        return 'DASH';
       case ControlId.fire:
-        return 'Fire';
+        return 'FIRE';
       case ControlId.pause:
-        return 'Pause';
+        return 'PAUSE';
     }
   }
 
@@ -96,200 +98,206 @@ class _ControlsScreenState extends State<ControlsScreen> {
     final geom = selected == null ? null : layout[selected];
 
     return Scaffold(
-      backgroundColor: K2Palette.bgDeep,
-      appBar: AppBar(
-        backgroundColor: K2Palette.bgMid,
-        foregroundColor: K2Palette.textMain,
-        title: const Text(
-          'CONTROLS',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2.0),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _config.resetPreset(preset);
-              });
-              _save();
-            },
-            child: const Text('RESET LAYOUT', style: TextStyle(color: K2Palette.accent)),
-          ),
-        ],
-      ),
+      backgroundColor: K2Palette.ink,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 5,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF0A1226), Color(0xFF142A4A)],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: K2Palette.border),
+        child: Column(
+          children: [
+            // Top bar.
+            Container(
+              height: 50,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: const BoxDecoration(
+                color: K2Palette.ink2,
+                border: Border(bottom: BorderSide(color: K2Palette.bone, width: 3)),
+              ),
+              child: Row(
+                children: [
+                  PixelButton(
+                    label: '< BACK',
+                    tone: PixelTone.ghost,
+                    height: 34,
+                    fontSize: 10,
+                    onPressed: () {
+                      AudioService.instance.playClick();
+                      Navigator.of(context).pop();
+                    },
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final w = box.maxWidth;
-                      final h = box.maxHeight;
-                      final scale = (h / 400.0).clamp(0.55, 1.5).toDouble();
-                      return Stack(
-                        children: [
-                          // Mini ground strip so the preview reads as a game screen.
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            height: 18,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: K2Palette.terrain,
-                                border: Border(top: BorderSide(color: K2Palette.terrainTop, width: 2)),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 10,
-                            top: 8,
-                            child: Text(
-                              'DRAG CONTROLS TO MOVE · TAP TO SELECT',
-                              style: TextStyle(
-                                fontSize: 10,
-                                letterSpacing: 1.1,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white.withValues(alpha: 0.45),
-                              ),
-                            ),
-                          ),
-                          for (final id in preset.controls)
-                            if (layout[id] case final g?)
-                              Positioned(
-                                left: g.x * w - (g.size * scale) / 2,
-                                top: g.y * h - (g.size * scale) / 2,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => setState(() => _selected = id),
-                                  onPanStart: (_) => setState(() => _selected = id),
-                                  onPanUpdate: (details) {
-                                    final current = layout[id]!;
-                                    final nx = (current.x + details.delta.dx / w).clamp(0.02, 0.98).toDouble();
-                                    final ny = (current.y + details.delta.dy / h).clamp(0.02, 0.98).toDouble();
-                                    setState(() {
-                                      layout[id] = current.copyWith(x: nx, y: ny);
-                                    });
-                                  },
-                                  onPanEnd: (_) => _save(),
-                                  child: Opacity(
-                                    opacity: g.opacity < 0.35 ? 0.35 : g.opacity,
-                                    child: Container(
-                                      width: g.size * scale,
-                                      height: g.size * scale,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: RadialGradient(
-                                          colors: [
-                                            _accentFor(id).withValues(alpha: selected == id ? 0.85 : 0.5),
-                                            _accentFor(id).withValues(alpha: selected == id ? 0.55 : 0.25),
-                                          ],
-                                        ),
-                                        border: Border.all(
-                                          color: selected == id
-                                              ? Colors.white
-                                              : _accentFor(id).withValues(alpha: 0.9),
-                                          width: selected == id ? 3 : 2,
-                                        ),
-                                        boxShadow: [
-                                          if (selected == id)
-                                            BoxShadow(
-                                              color: _accentFor(id).withValues(alpha: 0.5),
-                                              blurRadius: 16,
-                                            ),
-                                        ],
-                                      ),
-                                      child: Center(
-                                        child: Icon(
-                                          _iconFor(id),
-                                          color: Colors.white,
-                                          size: g.size * scale * 0.38,
-                                        ),
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'CONTROLS',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: K2Palette.bone),
+                      ),
+                    ),
+                  ),
+                  PixelButton(
+                    label: 'RESET',
+                    tone: PixelTone.ghost,
+                    height: 34,
+                    fontSize: 10,
+                    onPressed: () {
+                      AudioService.instance.playClick();
+                      setState(() {
+                        _config.resetPreset(preset);
+                      });
+                      _save();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Live preview built from the same geometry as the in-game pad.
+                    Expanded(
+                      flex: 5,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: K2Palette.ink,
+                          border: Border.all(color: K2Palette.bone, width: 3),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final w = box.maxWidth;
+                            final h = box.maxHeight;
+                            final scale = (h / 400.0).clamp(0.55, 1.5).toDouble();
+                            return Stack(
+                              children: [
+                                // Mini level backdrop: ground slab, small player sprite.
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  height: 22,
+                                  child: ColoredBox(color: K2Palette.ink3),
+                                ),
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 22,
+                                  height: 4,
+                                  child: ColoredBox(color: K2Palette.bone),
+                                ),
+                                Positioned(
+                                  left: w * 0.46,
+                                  bottom: 26,
+                                  child: Container(
+                                    width: 22,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      color: K2Palette.bone,
+                                      border: Border.all(color: K2Palette.ink, width: 3),
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.topRight,
+                                      child: Container(
+                                        width: 6,
+                                        height: 5,
+                                        margin: const EdgeInsets.all(3),
+                                        color: K2Palette.ink,
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 3,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _SectionLabel('PRESET'),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final p in ControlPreset.values)
-                            ChoiceChip(
-                              label: Text(p.label, style: const TextStyle(fontSize: 11)),
-                              selected: p == preset,
-                              selectedColor: K2Palette.accent.withValues(alpha: 0.28),
-                              backgroundColor: K2Palette.panel,
-                              side: BorderSide(
-                                color: p == preset ? K2Palette.accent : K2Palette.border,
-                              ),
-                              labelStyle: TextStyle(
-                                color: p == preset ? K2Palette.textMain : K2Palette.textDim,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              onSelected: (_) {
-                                setState(() {
-                                  _config.preset = p;
-                                  _selected = p.controls.first;
-                                });
-                                _save();
-                              },
-                            ),
-                        ],
+                                Positioned(
+                                  left: 10,
+                                  top: 8,
+                                  child: Text(
+                                    'DRAG TO MOVE  ·  TAP TO SELECT',
+                                    style: TextStyle(
+                                      fontSize: 8,
+                                      letterSpacing: 0.5,
+                                      color: K2Palette.boneDim.withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                ),
+                                for (final id in preset.controls)
+                                  if (layout[id] case final g?)
+                                    Positioned(
+                                      left: g.x * w - (g.size * scale) / 2,
+                                      top: g.y * h - (g.size * scale) / 2,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => setState(() => _selected = id),
+                                        onPanStart: (_) => setState(() => _selected = id),
+                                        onPanUpdate: (details) {
+                                          final current = layout[id]!;
+                                          final nx = (current.x + details.delta.dx / w).clamp(0.02, 0.98).toDouble();
+                                          final ny = (current.y + details.delta.dy / h).clamp(0.02, 0.98).toDouble();
+                                          setState(() {
+                                            layout[id] = current.copyWith(x: nx, y: ny);
+                                          });
+                                        },
+                                        onPanEnd: (_) => _save(),
+                                        child: Opacity(
+                                          opacity: g.opacity < 0.4 ? 0.4 : g.opacity,
+                                          child: _PreviewPad(
+                                            id: id,
+                                            diameter: g.size * scale,
+                                            color: _colorFor(id),
+                                            label: _shortLabel(id),
+                                            selected: selected == id,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        preset.description,
-                        style: const TextStyle(fontSize: 11, color: K2Palette.textDim),
-                      ),
-                      const SizedBox(height: 12),
-                      Divider(height: 1, color: K2Palette.border),
-                      const SizedBox(height: 10),
-                      if (selected != null && geom != null) ...[
-                        _SectionLabel(_labelFor(selected).toUpperCase()),
-                        const SizedBox(height: 4),
-                        Row(
+                    ),
+                    const SizedBox(width: 12),
+                    // Settings column.
+                    Expanded(
+                      flex: 3,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const SizedBox(
-                              width: 46,
-                              child: Text('Size', style: TextStyle(fontSize: 11, color: K2Palette.textDim)),
+                            const _Label('PRESET'),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final p in ControlPreset.values)
+                                  _PresetTab(
+                                    text: p.label.toUpperCase(),
+                                    active: p == preset,
+                                    onTap: () {
+                                      AudioService.instance.playClick();
+                                      setState(() {
+                                        _config.preset = p;
+                                        _selected = p.controls.first;
+                                      });
+                                      _save();
+                                    },
+                                  ),
+                              ],
                             ),
-                            Expanded(
-                              child: Slider(
+                            const SizedBox(height: 8),
+                            Text(
+                              preset.description,
+                              style: const TextStyle(fontSize: 8, color: K2Palette.boneDim, height: 1.5),
+                            ),
+                            const SizedBox(height: 10),
+                            Container(height: 2, color: K2Palette.ink4),
+                            const SizedBox(height: 10),
+                            if (selected != null && geom != null) ...[
+                              _Label(_labelFor(selected)),
+                              const SizedBox(height: 4),
+                              _SliderRow(
+                                label: 'SIZE',
                                 value: geom.size.clamp(ControlGeom.minSize, ControlGeom.maxSize).toDouble(),
                                 min: ControlGeom.minSize,
                                 max: ControlGeom.maxSize,
-                                activeColor: _accentFor(selected),
-                                inactiveColor: Colors.white.withValues(alpha: 0.15),
+                                display: geom.size.round().toString(),
                                 onChanged: (v) {
                                   setState(() {
                                     layout[selected] = geom.copyWith(size: v);
@@ -297,30 +305,12 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                 },
                                 onChangeEnd: (_) => _save(),
                               ),
-                            ),
-                            SizedBox(
-                              width: 34,
-                              child: Text(
-                                geom.size.round().toString(),
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            const SizedBox(
-                              width: 46,
-                              child: Text('Opacity', style: TextStyle(fontSize: 11, color: K2Palette.textDim)),
-                            ),
-                            Expanded(
-                              child: Slider(
+                              _SliderRow(
+                                label: 'OPACITY',
                                 value: geom.opacity.clamp(ControlGeom.minOpacity, 1.0).toDouble(),
                                 min: ControlGeom.minOpacity,
                                 max: 1.0,
-                                activeColor: _accentFor(selected),
-                                inactiveColor: Colors.white.withValues(alpha: 0.15),
+                                display: '${(geom.opacity * 100).round()}%',
                                 onChanged: (v) {
                                   setState(() {
                                     layout[selected] = geom.copyWith(opacity: v);
@@ -328,42 +318,33 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                 },
                                 onChangeEnd: (_) => _save(),
                               ),
-                            ),
-                            SizedBox(
-                              width: 34,
-                              child: Text(
-                                '${(geom.opacity * 100).round()}%',
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(fontSize: 11),
+                            ] else
+                              const Text(
+                                'TAP A CONTROL TO EDIT IT.',
+                                style: TextStyle(fontSize: 8, color: K2Palette.boneDim),
                               ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'EVERY CONTROL IN A PRESET CAN BE MOVED, RESIZED AND FADED. LAYOUTS ARE SAVED PER PRESET.',
+                              style: TextStyle(fontSize: 7, color: K2Palette.boneDim, height: 1.6),
                             ),
                           ],
                         ),
-                      ] else
-                        const Text(
-                          'Tap a control to edit its size and opacity. Drag it to move it.',
-                          style: TextStyle(fontSize: 11, color: K2Palette.textDim),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Every control in the selected preset can be moved, resized and faded. '
-                        'Layouts are stored per preset.',
-                        style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.4)),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+class _Label extends StatelessWidget {
+  const _Label(this.text);
 
   final String text;
 
@@ -372,11 +353,158 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       text,
       style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w900,
-        letterSpacing: 1.5,
-        color: K2Palette.textDim,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        color: K2Palette.boneDim,
       ),
+    );
+  }
+}
+
+class _PresetTab extends StatelessWidget {
+  const _PresetTab({required this.text, required this.active, required this.onTap});
+
+  final String text;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? K2Palette.vermilion : K2Palette.ink2,
+          border: Border.all(color: active ? K2Palette.ink : K2Palette.bone, width: 2),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+            color: active ? K2Palette.bone : K2Palette.boneDim,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.display,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final String display;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 62,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 8, color: K2Palette.boneDim),
+          ),
+        ),
+        Expanded(
+          child: PixelSliderTheme(
+            child: Slider(
+              value: value,
+              min: min,
+              max: max,
+              onChanged: onChanged,
+              onChangeEnd: onChangeEnd,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 34,
+          child: Text(
+            display,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 8, color: K2Palette.bone),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PreviewPad extends StatelessWidget {
+  const _PreviewPad({
+    required this.id,
+    required this.diameter,
+    required this.color,
+    required this.label,
+    required this.selected,
+  });
+
+  final ControlId id;
+  final double diameter;
+  final Color color;
+  final String label;
+  final bool selected;
+
+  bool get _isStick => id == ControlId.moveStick || id == ControlId.aimStick;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = selected ? K2Palette.ochre : K2Palette.bone;
+    final child = Center(
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: (diameter * 0.18).clamp(7.0, 12.0).toDouble(),
+          fontWeight: FontWeight.w700,
+          color: color == K2Palette.bone ? K2Palette.ink : K2Palette.bone,
+        ),
+      ),
+    );
+    if (_isStick) {
+      return Container(
+        width: diameter,
+        height: diameter,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: K2Palette.ink.withValues(alpha: 0.65),
+          border: Border.all(color: border, width: selected ? 4 : 3),
+        ),
+        child: Center(
+          child: Container(
+            width: diameter * 0.38,
+            height: diameter * 0.38,
+            decoration: BoxDecoration(
+              color: color,
+              border: Border.all(color: K2Palette.ink, width: 2),
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: diameter,
+      height: diameter,
+      decoration: BoxDecoration(
+        color: color,
+        border: Border.all(color: selected ? K2Palette.ochre : K2Palette.ink, width: selected ? 4 : 3),
+      ),
+      child: child,
     );
   }
 }

@@ -29,3 +29,6 @@ build/
 # Local artifacts
 /artifacts/
 .DS_Store
+
+# Generated audio (tool/gen_sfx.dart recreates it before builds)
+/assets/sfx/

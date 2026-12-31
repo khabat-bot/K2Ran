@@ -62,6 +62,9 @@ jobs:
           fi
           pod --version
 
+      - name: Generate sound assets
+        run: dart run tool/gen_sfx.dart
+
       - name: Scaffold and prepare iOS project
         run: |
           set -euo pipefail

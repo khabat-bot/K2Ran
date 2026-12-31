@@ -191,6 +191,7 @@ class CoreWorld {
   }
 
   int get roomIndex => ints[CoreLayout.piRoom];
+  int get events => ints[CoreLayout.piEvents];
   int get enemyCount => ints[CoreLayout.piEnemies];
   int get bulletCount => ints[CoreLayout.piBullets];
   int get killCount => ints[CoreLayout.piKills];

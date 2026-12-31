@@ -6,7 +6,7 @@ namespace k2ran
 // the rendered game straight out of them. No globals, no allocation per frame.
 // Layout constants here must match lib/core/core_layout.dart.
 
-pub const ABI_VERSION: u64 = 2
+pub const ABI_VERSION: u64 = 3
 
 pub const FLOATS_LEN: u64 = 68672
 pub const INTS_LEN: u64 = 6688
@@ -76,6 +76,20 @@ const PI_KILLS: u64 = 10
 const PI_PREV_BTN: u64 = 11
 const PI_AIR_JUMPS: u64 = 12
 const PI_DASH_DIR: u64 = 13
+const PI_EVENTS: u64 = 14
+
+// Per-step event bits read by the Flutter shell for audio, haptics and hitstop.
+const EV_JUMP: i64 = 1
+const EV_DOUBLE_JUMP: i64 = 2
+const EV_DASH: i64 = 4
+const EV_SHOOT: i64 = 8
+const EV_HIT: i64 = 16
+const EV_KILL: i64 = 32
+const EV_HURT: i64 = 64
+const EV_GATE: i64 = 128
+const EV_DEATH: i64 = 256
+const EV_ROOM: i64 = 512
+const EV_LAND: i64 = 1024
 
 // i64 spatial grid: 160 x 16 cells of 80 px cover a 12,800 px wide level.
 const GRID_COLS: i64 = 160
@@ -443,8 +457,11 @@ priv fn simulate(
     let dt: f32 = if dt_in > 0.033 { 0.033 } else if dt_in < 0.0001 { 0.0001 } else { dt_in }
 
     if ints[PI_DEAD] != 0 {
+        ints[PI_EVENTS] = 0
         return
     }
+    ints[PI_EVENTS] = 0
+    let ev: i64 = 0
 
     let level_w: f32 = f[PF_ROOM_W]
     let level_h: f32 = f[PF_ROOM_H]
@@ -497,6 +514,7 @@ priv fn simulate(
         ints[PI_DASH_DIR] = d
         ndash_t = DASH_TIME
         ndash_cd = DASH_CD
+        ev = ev | EV_DASH
         if ninvuln < DASH_TIME + 0.04 { ninvuln = DASH_TIME + 0.04 }
         spawn_particle(mut ints, mut f, npx, npy + 12.0, -d.to_f32() * 160.0, -40.0, 0.22)
         spawn_particle(mut ints, mut f, npx, npy + 4.0, -d.to_f32() * 240.0, 30.0, 0.18)
@@ -519,12 +537,18 @@ priv fn simulate(
             ncoyote = ZERO_F
             njump_buf = ZERO_F
             jumped = true
+            ev = ev | EV_JUMP
+            spawn_particle(mut ints, mut f, npx - 8.0, npy + PLAYER_HALF_H, -60.0, -30.0, 0.16)
+            spawn_particle(mut ints, mut f, npx + 8.0, npy + PLAYER_HALF_H, 60.0, -30.0, 0.16)
         } else if ints[PI_AIR_JUMPS] > 0 {
             npvy = -DOUBLE_JUMP_V
             ints[PI_AIR_JUMPS] = ints[PI_AIR_JUMPS] - 1
             njump_buf = ZERO_F
             ncoyote = ZERO_F
             jumped = true
+            ev = ev | EV_DOUBLE_JUMP
+            spawn_particle(mut ints, mut f, npx - 10.0, npy + 10.0, -110.0, 60.0, 0.18)
+            spawn_particle(mut ints, mut f, npx + 10.0, npy + 10.0, 110.0, 60.0, 0.18)
         }
     }
     if !jump_held && npvy < -JUMP_CUT_V { npvy = -JUMP_CUT_V }
@@ -543,7 +567,9 @@ priv fn simulate(
             npvx -= accel * dt
             if npvx < target_vx { npvx = target_vx }
         }
-        npvy += GRAVITY * dt
+        // Softer gravity while holding jump near the apex gives time to line up landings.
+        let g_eff: f32 = if jump_held && npvy < 140.0 && npvy > -160.0 { GRAVITY * 0.55 } else { GRAVITY }
+        npvy += g_eff * dt
         if npvy > MAX_FALL { npvy = MAX_FALL }
     }
     if njump_buf > ZERO_F {
@@ -564,14 +590,30 @@ priv fn simulate(
             let ply: f32 = f[pb + 1]
             let plw: f32 = f[pb + 2]
             if npx + PLAYER_HALF_W > plx && npx - PLAYER_HALF_W < plx + plw && npy + PLAYER_HALF_H > ply + 1.0 && npy - PLAYER_HALF_H < ply + plh - 1.0 {
+                let feet_over: f32 = npy + PLAYER_HALF_H - ply
+                let can_pop: bool = ndash_t > ZERO_F && feet_over > -12.0 && feet_over <= 14.0
                 if npvx > ZERO_F {
-                    npx = plx - PLAYER_HALF_W
-                    npvx = ZERO_F
-                    ndash_t = ZERO_F
+                    if can_pop {
+                        npy = ply - PLAYER_HALF_H
+                        npvy = ZERO_F
+                        non_ground = ONE_F
+                        ints[PI_AIR_JUMPS] = 1
+                    } else {
+                        npx = plx - PLAYER_HALF_W
+                        npvx = ZERO_F
+                        ndash_t = ZERO_F
+                    }
                 } else if npvx < ZERO_F {
-                    npx = plx + plw + PLAYER_HALF_W
-                    npvx = ZERO_F
-                    ndash_t = ZERO_F
+                    if can_pop {
+                        npy = ply - PLAYER_HALF_H
+                        npvy = ZERO_F
+                        non_ground = ONE_F
+                        ints[PI_AIR_JUMPS] = 1
+                    } else {
+                        npx = plx + plw + PLAYER_HALF_W
+                        npvx = ZERO_F
+                        ndash_t = ZERO_F
+                    }
                 }
             }
         }
@@ -580,6 +622,7 @@ priv fn simulate(
 
     // Y movement: land on solid tops and one-way platforms, bump solid undersides.
     let prev_bottom: f32 = npy + PLAYER_HALF_H
+    let impact_vy: f32 = npvy
     npy += npvy * dt
     non_ground = ZERO_F
     let pi_y: u64 = 0
@@ -590,15 +633,30 @@ priv fn simulate(
         let plw: f32 = f[pb + 2]
         let plh: f32 = f[pb + 3]
         if plh > SOLID_MIN_H {
-            if npx + PLAYER_HALF_W > plx + 1.0 && npx - PLAYER_HALF_W < plx + plw - 1.0 && npy + PLAYER_HALF_H > ply + 1.0 && npy - PLAYER_HALF_H < ply + plh - 1.0 {
+            if npx + PLAYER_HALF_W > plx + 1.0 && npx - PLAYER_HALF_W < plx + plw - 1.0 && npy + PLAYER_HALF_H > ply && npy - PLAYER_HALF_H < ply + plh - 1.0 {
                 if npvy >= ZERO_F {
                     npy = ply - PLAYER_HALF_H
                     npvy = ZERO_F
                     non_ground = ONE_F
                     ints[PI_AIR_JUMPS] = 1
+                    if impact_vy > 700.0 {
+                        ev = ev | EV_LAND
+                        spawn_particle(mut ints, mut f, npx - 10.0, ply - 2.0, -90.0, -50.0, 0.18)
+                        spawn_particle(mut ints, mut f, npx + 10.0, ply - 2.0, 90.0, -50.0, 0.18)
+                        spawn_particle(mut ints, mut f, npx, ply - 3.0, 0.0, -70.0, 0.2)
+                    }
                 } else {
-                    npy = ply + plh + PLAYER_HALF_H
-                    npvy = ZERO_F
+                    // Jump corner correction: nudge around an overhead ledge corner instead of a dead-stop bonk.
+                    let over_l: f32 = npx + PLAYER_HALF_W - plx
+                    let over_r: f32 = plx + plw - (npx - PLAYER_HALF_W)
+                    if over_l > 0.0 && over_l <= 12.0 && npx < plx {
+                        npx = plx - PLAYER_HALF_W - 1.0
+                    } else if over_r > 0.0 && over_r <= 12.0 && npx > plx + plw {
+                        npx = plx + plw + PLAYER_HALF_W + 1.0
+                    } else {
+                        npy = ply + plh + PLAYER_HALF_H
+                        npvy = ZERO_F
+                    }
                 }
             }
         } else {
@@ -725,6 +783,7 @@ priv fn simulate(
                                     if dist2(bx, by, f[eb], f[eb + 1]) <= rr * rr {
                                         f[eb + 4] = f[eb + 4] - ONE_F
                                         f[eb + 7] = 0.12
+                                        ev = ev | EV_HIT
                                         f[eb + 2] = f[eb + 2] + bvx * 0.05
                                         f[eb + 3] = f[eb + 3] - 40.0
                                         spawn_particle(mut ints, mut f, bx, by, -bvx * 0.1, -bvy * 0.1, 0.14)
@@ -782,11 +841,15 @@ priv fn simulate(
             let state0: f32 = f[eb0 + 10]
 
             // Aggro/de-aggro hysteresis: patrol when the player is far, chase when close.
+            // When only a few enemies remain they hunt across the whole level to avoid long searches.
             let d_player: f32 = dist2(npx, npy, ex0, ey0)
+            let hunt_all: bool = ints[PI_ENEMIES] <= 6
+            let aggro_r: f32 = if hunt_all { 2400.0 } else { 720.0 }
+            let leash_r: f32 = if hunt_all { 2800.0 } else { 1150.0 }
             let new_state: f32 = if state0 > 0.5 {
-                if d_player > 1150.0 * 1150.0 { ZERO_F } else { ONE_F }
+                if d_player > leash_r * leash_r { ZERO_F } else { ONE_F }
             } else {
-                if d_player < 720.0 * 720.0 { ONE_F } else { ZERO_F }
+                if d_player < aggro_r * aggro_r { ONE_F } else { ZERO_F }
             }
             f[eb0 + 10] = new_state
 
@@ -929,7 +992,7 @@ priv fn simulate(
                     let plw: f32 = f[pb + 2]
                     let plh: f32 = f[pb + 3]
                     if plh > SOLID_MIN_H {
-                        if nx + er > plx + 1.0 && nx - er < plx + plw - 1.0 && ny + er > ply + 1.0 && ny - er < ply + plh - 1.0 {
+                        if nx + er > plx + 1.0 && nx - er < plx + plw - 1.0 && ny + er > ply && ny - er < ply + plh - 1.0 {
                             if nvy >= ZERO_F {
                                 ny = ply - er
                                 nvy = ZERO_F
@@ -969,6 +1032,7 @@ priv fn simulate(
                     non_ground = ZERO_F
                     ndash_t = ZERO_F
                     nshake = ONE_F
+                    ev = ev | EV_HURT
                 }
             }
         }
@@ -985,6 +1049,7 @@ priv fn simulate(
             let cy: f32 = f[cb + 1]
             let cr: f32 = f[cb + 6]
             ints[PI_KILLS] = ints[PI_KILLS] + 1
+            ev = ev | EV_KILL
             spawn_enemy_particles(mut ints, mut f, cx, cy, cr)
             let last: i64 = en - 1
             if ci != last {
@@ -1060,6 +1125,7 @@ priv fn simulate(
     // Clearing the room opens the gate.
     if en == 0 && ints[PI_GATE_OPEN] == 0 {
         ints[PI_GATE_OPEN] = 1
+        ev = ev | EV_GATE
     }
 
     // Camera: smoothing with gated directional look-ahead, clamped to the level.
@@ -1077,6 +1143,7 @@ priv fn simulate(
         nhp = ZERO_F
         ints[PI_DEAD] = 1
         nshake = ONE_F
+        ev = ev | EV_DEATH
     }
     f[PF_X] = npx
     f[PF_Y] = npy
@@ -1112,8 +1179,10 @@ priv fn simulate(
             let next_hp: f32 = if healed > MAX_HP { MAX_HP } else { healed }
             generate_level(mut ints, mut f, next_room, view_w, level_h)
             f[PF_HP] = next_hp
+            ev = ev | EV_ROOM
         }
     }
+    ints[PI_EVENTS] = ev
 }
 
 @export("k2ran_version")
@@ -1288,6 +1357,18 @@ test "death is permanent until a new run is initialized" {
     assert init(mut ints, mut f, 6, 0, 1280.0, 720.0) == 0
     assert ints[PI_DEAD] == 0
     assert f[PF_HP] == 100.0
+}
+
+test "events fire for jump, dash and shooting" {
+    let ints: [i64; 6688] = [0; 6688]
+    let f: [f32; 68672] = [0.0; 68672]
+    assert init(mut ints, mut f, 11, 0, 1280.0, 720.0) == 0
+    step(mut ints, mut f, 0.0, 0.0, 0.0, 1, 0.016666)
+    assert (ints[PI_EVENTS] & EV_JUMP) != 0
+    step(mut ints, mut f, 1.0, 0.0, 0.0, 4, 0.016666)
+    assert (ints[PI_EVENTS] & EV_DASH) != 0
+    step(mut ints, mut f, 0.0, 0.0, 0.0, 2, 0.016666)
+    assert (ints[PI_EVENTS] & EV_SHOOT) != 0
 }
 
 test "deep room handles thousands of enemies" {

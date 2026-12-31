@@ -4,25 +4,26 @@ K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are proc
 
 **Current state (first slice):** a playable single-player slice for iPhone and Android. For now GitHub Actions builds the **iOS IPA** automatically (the test device is an iPhone); the Android APK workflow is kept manual-only (`workflow_dispatch`). Co-op, the full weapon/accessory catalog, PC and browser builds come next (see the roadmap at the bottom of the chat).
 
-> Placeholder art only right now: outlined shapes, batched points, layered parallax and a dusk palette. Movement, multi-screen level generation, camera, combat, permadeath save and the control editor are real.
+> **Art direction:** flat three-colour pixel print — ink, bone, vermilion, with ochre/teal as small accents. Hard 3 px outlines, no gradients, no glows, no glass cards. Silkscreen pixel font everywhere. Placeholder art, but deliberately styled rather than default Material/neon.
 
 ---
 
 ## What is in this slice
 
 - **Multi-screen levels, not single-screen rooms** — each level is 4.4 view-widths wide (about 4–5 screens). It has a continuous base floor (no bottomless pits), terraced plateaus with 85 px steps, one-way platform routes, jumpable pillar pairs, arenas and a flat exit clearing with the gate at the far right. Layout and spawns are deterministic from `(run seed, room index)`.
-- **Reachability by construction** — the movement envelope is fixed first (run 440, variable jump ~188 px, double jump ~328 px total, dash), then the generator keeps every step, gap and platform inside it: step height 85 px, platform rise up to 96 px with 118 px gaps, pillars ≤ 170 px with an entry step. Nothing is placed above what the player can reach.
-- **Scrolling camera** — the core tracks the camera with smoothing, gated directional look-ahead and level clamping. The painter, tap-to-shoot aiming and HUD progress bar all read that same camera.
-- **Clear to advance** — the gate stays locked until every enemy is dead, then opens. Walking into it unlocks the next room and checkpoints the shared save.
-- **Thousands of enemies** — rooms scale from 60 enemies at room 1 up to 2,400 alive at once, spread across the whole level, simulated in Blood with dense arrays and a spatial hash (no allocation per frame). Enemies patrol their home lane/platform and only aggro when the player comes within 720 px (with a 1,150 px leash), so the level is readable instead of a zerg rush.
-- **Fast, fun movement** — acceleration-based run speed, variable-height jump, double jump, coyote time, jump buffering and a dash (button bit 2) with a 0.55 s cooldown and brief invulnerability. Bullets have tracers, pierce up to four enemies, stop on solid terrain and flash enemies on hit; kills, hits and dashes emit particles and muzzle flashes, and taking damage shakes the screen.
+- **Reachability by construction** — the movement envelope is fixed first (run 440, variable jump ~188 px, double jump ~328 px total, dash), then the generator keeps every step, gap and platform inside it: step height 85 px, platform rise up to 96 px with 118 px gaps, pillars ≤ 170 px with an entry step. A traversal test in Blood CI drives a run-and-jump bot across a generated level and asserts it makes progress.
+- **Scrolling camera** — the core tracks the camera with smoothing, gated directional look-ahead and level clamping. The painter, tap-to-shoot aiming and HUD progress line all read that same camera.
+- **Clear to advance** — the gate stays locked until every enemy is dead, then opens (the last few enemies hunt across the level so there is no long search). Walking into it unlocks the next room and checkpoints the shared save.
+- **Thousands of enemies** — rooms scale from 60 enemies at room 1 up to 2,400 alive at once, spread across the whole level, simulated in Blood with dense arrays and a spatial hash (no allocation per frame). Enemies patrol their home lane/platform and only aggro within 720 px (1,150 px leash), so the level reads instead of zerg-rushing.
+- **Fast, forgiving movement** — acceleration-based run speed, variable-height jump, double jump, coyote time, jump buffering, softer gravity near the jump apex while holding jump, **jump corner correction** (nudges you around a ceiling corner instead of bonking), **dash ledge correction** (pops you onto a ledge clipped during a dash) and a dash with 0.55 s cooldown and brief invulnerability.
+- **Game feel / juice** — hits and kills freeze the simulation for 35–65 ms (hitstop), damage shakes the screen briefly, kills and hits throw square particles, enemies flash bone on hit, bullets have tracers and stop on solid terrain, muzzle flashes, landing dust, squash/stretch on the player sprite, and a full set of synthesized sound effects plus a looping chiptune track (fixed pitch, not pitch-varied). Sound can be turned off on the home screen and in the pause menu; the game reads the same information from visual cues too.
 - **One shared permadeath save** — `SaveRepository` stores one run `{seed, roomIndex}` in shared preferences. Single player and (later) co-op use the same record. Clearing a room saves the new unlocked room. Dying wipes the save; a new run starts from room 1 with a new seed.
-- **Touch controls** — designed around the research findings for mobile platformers (precise move buttons beat sticks; cluster actions for the right thumb; clear pressed states; haptics on jump/dash/fire). Four presets plus full per-control customization:
+- **Touch controls** — built around mobile-platformer findings (precise move buttons beat sticks for platforming; cluster actions for the right thumb; visible pressed states; haptics on jump/dash/fire). Four presets plus full per-control customization:
   - **Buttons + Auto-aim** — left/right move buttons, fire (auto-aim), jump and dash in a right-thumb cluster. Default.
-  - **Stick + Fire** — left move stick (with 14% deadzone and rescaling), fire button (auto-aim), jump and dash.
+  - **Stick + Fire** — left move stick (14% deadzone + rescaling), fire button (auto-aim), jump and dash.
   - **Twin Sticks** — move stick + aim stick (aim and fires while held), with jump and dash buttons.
   - **Stick + Tap** — move stick and tap or drag the level to aim and shoot (touch is mapped through the camera), with jump and dash buttons.
-  - Every control (sticks, move buttons, jump, dash, fire, pause) can be dragged to a new position and given its own size and opacity. Layouts are stored per preset. The joystick, buttons, HUD, menus and overlays use one shared palette (`lib/ui/palette.dart`).
+  - Every control (sticks, move buttons, jump, dash, fire, pause) can be dragged to a new position and given its own size and opacity. Layouts are stored per preset. All controls are flat ink/bone/vermilion shapes with a 3 px press offset.
   - The aim/shoot styles cover tap, aim joystick, auto-aim and joystick + fire button.
 
 ### Not in this slice yet
@@ -30,7 +31,7 @@ K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are proc
 - Online co-op (1–8 players, peer to peer, room code/link, shared save, respawn in the unlocked room)
 - Hundreds of weapons and hundreds of accessories (only one starter pulse rifle exists right now)
 - PC and browser builds
-- Real art and audio
+- Real art and audio assets (current art is flat shapes; audio is synthesized in-repo)
 
 ---
 
@@ -39,9 +40,11 @@ K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are proc
 | Part | Technology | Why |
 | --- | --- | --- |
 | App shell, menus, HUD, settings | **Flutter / Dart** | One codebase for iOS, Android, PC and web in the requested platform order. Mature, reliable mobile tooling and very solid touch input handling. |
-| Game rendering (placeholder shapes) | **Flutter `CustomPainter` + Canvas** | GPU-accelerated on both phones, zero extra dependencies. Entities are read straight out of the core's float buffer and drawn in batched points; level geometry is a few rounded rects. |
+| Game rendering (flat pixel shapes) | **Flutter `CustomPainter` + Canvas** | GPU-accelerated on both phones, zero extra dependencies. Entities are read straight out of the core's float buffer and drawn in batched square points; level geometry is flat rects with 3 px ink outlines. |
 | Touch input and control customization | **Flutter widgets + raw `Listener`** | Multi-touch joysticks and buttons without a gesture-arena fight; positions/size/opacity are plain data saved to preferences. |
-| Simulation, enemy AI, collision, game logic | **Blood** (`core/`) | CPU-heavy work on weak phones: room generation, movement physics, platform collision, spatial hash, enemy AI, bullets, gate and permadeath state. Compiled to native code and called over a tiny C ABI. |
+| Simulation, enemy AI, collision, game logic, camera | **Blood** (`core/`) | CPU-heavy work on weak phones: level generation, movement physics, collision forgiveness, spatial hash, enemy AI, bullets, camera, events, gate and permadeath state. Compiled to native code and called over a tiny C ABI. |
+| UI kit / palette | **`lib/ui/`** | Custom flat `PixelButton`, `PixelPanel`, slider theme and one palette. No default Material buttons, chips, cards or gradients. |
+| Audio | **`audioplayers` + synthesized WAVs** | `tool/gen_sfx.dart` writes every SFX and the 16 s music loop into `assets/sfx/` at build time. No third-party sound assets, no network, no account. |
 | Networking (next milestone) | **Flutter + WebRTC data channels** | Flutter has packages for WebRTC on iOS/Android/desktop/web. Host-authoritative simulation in Blood; peers send input and receive snapshots. See the online plan below. |
 | Save / settings storage | **`shared_preferences`** | One small JSON record for the shared run and one for controls; reliable on iOS and Android, works on desktop later. |
 
@@ -60,16 +63,23 @@ Blood is early pre-alpha (we pin **v0.0.28**), so the architecture only relies o
 
 The Flutter side allocates two buffers once and passes them into every call — no allocation happens inside the core per frame:
 
-- `i64[6688]` — header (room index, seed, RNG, counts, gate/dead/kill flags, dash direction) and a 2,560-cell spatial hash grid (`heads` + `next` links) covering a 12,800 px wide level.
+- `i64[6688]` — header (room index, seed, RNG, counts, gate/dead/kill flags, dash direction, per-step **event bitfield**) and a 2,560-cell spatial hash grid (`heads` + `next` links) covering a 12,800 px wide level.
 - `f32[68672]` — fixed sections for the player and camera header, 256 platforms, up to 4,096 enemies (12 floats each: position, velocity, hp, kind, radius, flash, home point, aggro state, patrol direction), 2,048 bullets and 1,024 particles.
 
-Exports: `k2ran_version()`, `k2ran_init(ints, floats, seed, roomIndex, viewWidth, viewHeight)`, `k2ran_step(ints, floats, moveX, aimX, aimY, buttons, dt)`. The width/height passed to `k2ran_init` are the logical viewport; the core generates a level 4.4 view-widths wide and reuses that viewport for camera clamping. `buttons` bit 0 = jump held, bit 1 = fire held, bit 2 = dash held; the core edge-detects jump and dash presses itself and auto-aims at the nearest live enemy within 1,000 px when fire is held with no aim vector. Layout constants live in `core/core.blood` and `lib/core/core_layout.dart` and share `ABI_VERSION = 2`.
+Exports: `k2ran_version()`, `k2ran_init(ints, floats, seed, roomIndex, viewWidth, viewHeight)`, `k2ran_step(ints, floats, moveX, aimX, aimY, buttons, dt)`. The width/height passed to `k2ran_init` are the logical viewport; the core generates a level 4.4 view-widths wide and reuses that viewport for camera clamping. `buttons` bit 0 = jump held, bit 1 = fire held, bit 2 = dash held; the core edge-detects jump and dash presses itself and auto-aims at the nearest live enemy within 1,000 px when fire is held with no aim vector.
+
+`ints[piEvents]` is cleared at the start of each step and reports what happened: jump, double jump, dash, shoot, enemy hit, kill, player hurt, gate opened, death, next room, hard landing. The shell turns those bits into sounds, haptics and hitstop — the core stays platform-agnostic. Layout constants live in `core/core.blood` and `lib/core/core_layout.dart` and share `ABI_VERSION = 3`.
 
 The core is simulated at a fixed 60 Hz step from a Flutter `Ticker`; rendering reads the state buffers directly, including the core's camera.
 
 ### Design notes from research
 
-The level generator, camera and touch controls follow the common guidance found when researching 2D platformer design: lock the movement envelope and place every obstacle inside it; give every jump a readable landing; smooth the camera in a frame-rate-independent way and gate directional look-ahead so players see hazards coming without being whipped around; prefer precise move buttons for platforming while keeping joystick and twin-stick options; cluster right-thumb actions and give buttons clear pressed feedback plus haptics.
+- **Player movement / forgiveness** (Celeste-style): lock the movement envelope; give coyote time and jump buffering; soften gravity at the jump peak while jump is held; add jump corner correction and dash ledge correction so near-misses feel like clutch plays instead of physics gotchas.
+- **Game juice**: layered feedback — short hitstop on hits/kills, small decaying screenshake, restrained square particles, solid-colour hit flashes, squash/stretch on the player, and sound effects on every event, with visual cues carrying the same information.
+- **UI restraint**: show only what the current moment needs, keep the centre clear, anchor HUD to the edges, one clear primary action in menus, and make every surface match the game's art direction (flat ink/bone/vermilion, one pixel font, no default Material styling).
+- **Level design**: place every gap, ledge and platform inside the measured jump envelope; give each jump a readable landing; verify traversal in an automated test rather than by eye alone.
+- **Touch controls**: precise move buttons for platforming, a right-thumb action cluster for jump/dash/fire, joystick as an option, visible pressed feedback and haptics.
+- **Reference style**: minimalist limited-palette pixel games (Downwell's red/white/black approach) informed the three-colour ink/bone/vermilion look.
 
 ### Online plan (next milestone, not in this slice)
 
@@ -90,22 +100,27 @@ The goal is Terraria-scale content (hundreds of each) without hand-authoring hun
 ```
 core/                       Blood simulation core (package.blood, core.blood, in-file tests)
 lib/
+  audio/                    pooled SFX/music player (audioplayers)
   core/                     C ABI bindings, buffer layout, FFI loader
-  game/                     controller (fixed step), painter, touch widgets, controls config
+  game/                     controller (fixed step, hitstop, events), painter, touch widgets, controls config
   screens/                  home, game, controls editor
   services/                 shared permadeath save
-  ui/                       shared palette
+  ui/                       flat palette + PixelButton/PixelPanel slider kit
+assets/
+  fonts/                    Silkscreen Regular/Bold (OFL) + OFL.txt
+  sfx/                      generated at build time by tool/gen_sfx.dart
 tool/
+  gen_sfx.dart              synthesizes all SFX + the looping music track (pure Dart)
   scaffold_platforms.sh     generates android/ios with the current Flutter SDK
   prepare_android.sh        minSdk 28, copies libk2ran_core.so into arm64-v8a jniLibs, app label
   prepare_ios.sh            links libk2ran_core.a, iOS 17.4 floor, landscape, display name
 .github/workflows/
   core.yml                  Blood check/test + host build
-  android.yml               Blood android-arm64 + Flutter analyze + release APK
-  ios.yml                   Blood ios-arm64 + Flutter analyze + unsigned IPA
+  android.yml               manual: Blood android-arm64 + Flutter analyze/test + release APK
+  ios.yml                   Blood ios-arm64 + Flutter analyze + unsigned IPA (generates SFX first)
 ```
 
-The native `android/` and `ios/` folders are generated during CI by `tool/scaffold_platforms.sh` with the current Flutter stable templates and are intentionally gitignored. A local build needs the same two commands shown in the workflow.
+The native `android/` and `ios/` folders are generated during CI by `tool/scaffold_platforms.sh` with the current Flutter stable templates and are intentionally gitignored. `assets/sfx/` is generated by `tool/gen_sfx.dart` before builds (and gitignored).
 
 ---
 
@@ -122,6 +137,9 @@ All builds run on GitHub Actions (public repo, free minutes) with caching for th
 # Blood core: check, test and build for the host
 (cd core && blood check && blood test)
 
+# Generate the sound assets (needed before Flutter builds)
+dart run tool/gen_sfx.dart
+
 # Android
 bash tool/scaffold_platforms.sh android
 (cd core && blood build k2ran_core --release --emit cdylib --emit-header build/k2ran_core.h --target android-arm64 -o build/libk2ran_core.so)
@@ -137,15 +155,20 @@ flutter pub get && flutter build ios --release --no-codesign
 
 Blood 0.0.28 installs from its GitHub release archives (`blood-0.0.28-linux-x86_64.tar.gz` or `blood-0.0.28-macos-arm64.tar.gz`, extracted to `~/.blood`).
 
+### Credits
+
+- Font: **Silkscreen** by Jason Kottke, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+- All sound effects and the music loop are synthesized by `tool/gen_sfx.dart`.
+
 ---
 
 ## What to test in this build
 
-1. Home screen loads and says **BLOOD CORE v2 READY**.
-2. Start Run: explore the wide level — the camera should scroll smoothly and show what is ahead; the HUD bar tracks your position toward the gate on the far right.
-3. Climb the stepped plateaus, jump the pillar pairs and platform routes, use the dash (green button), and check that every route is reachable.
-4. Clear the enemies (they patrol until you get close); the gate glows green — walk into it to load the next multi-screen level.
-5. Die on purpose: the run-lost overlay appears and the shared save is wiped; Start New Run starts at room 1 with a new seed.
-6. Kill the app mid-run and reopen: Continue resumes at the last cleared room.
-7. Controls: the default is Buttons + Auto-aim; try Stick + Fire, Twin Sticks and Stick + Tap, then drag/resize/fade controls and play with the changed layout.
+1. Home screen: flat ink/bone pixel-print title screen (K2RAN), PLAY / NEW RUN / CONTROLS, sound toggle top-right, run info line. No core error panel.
+2. Start Run: explore the multi-screen level — smooth camera with look-ahead, HUD progress line toward the gate on the far right, health segments top-left, enemy counter top-centre.
+3. Platforming feel: climb plateaus, jump the pillars, try to clip a ceiling corner (should nudge around it), dash into a ledge (should pop onto it), dash through gaps. Hold jump near the apex for a softer landing.
+4. Combat juice: hits flash enemies, kills freeze for a beat and burst particles, damage shakes the screen; sounds and music play; toggle sound off/on in pause.
+5. Clear enemies (patrolling until you approach; the last few hunt you); walk into the glowing gate for the next level.
+6. Die on purpose: RUN LOST overlay and shared save wiped; NEW RUN restarts at room 1 with a new seed. Kill/reopen the app mid-run: Continue resumes at the last cleared room.
+7. Controls: default Buttons + Auto-aim, then Stick + Fire, Twin Sticks, Stick + Tap; drag/resize/fade every control (including Dash) in the flat controls editor and play with the changed layout.
 8. Performance feel as enemy counts grow (60 at room 1, +45 per room, up to 2,400 spread over the level).

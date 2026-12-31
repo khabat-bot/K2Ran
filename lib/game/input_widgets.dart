@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/palette.dart';
 
-/// A fixed-base virtual joystick with a deadzone and rescaling so small thumb
+/// Flat square-ish virtual stick with a deadzone and rescaling so small thumb
 /// wobbles do not drift the character. Reports normalized (-1..1) vectors.
 class JoystickControl extends StatefulWidget {
   const JoystickControl({
@@ -72,7 +72,6 @@ class _JoystickControlState extends State<JoystickControl> {
 
   @override
   Widget build(BuildContext context) {
-    final knobDiameter = widget.size * 0.40;
     return Opacity(
       opacity: widget.opacity,
       child: SizedBox(
@@ -98,20 +97,16 @@ class _JoystickControlState extends State<JoystickControl> {
           child: Stack(
             alignment: Alignment.center,
             children: [
+              // Flat base with a hard bone border.
               Container(
                 width: widget.size,
                 height: widget.size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      K2Palette.panelHigh.withValues(alpha: 0.55),
-                      K2Palette.panel.withValues(alpha: 0.35),
-                    ],
-                  ),
+                  color: K2Palette.ink.withValues(alpha: 0.55),
                   border: Border.all(
-                    color: _active ? widget.accent : Colors.white.withValues(alpha: 0.35),
-                    width: _active ? 2.5 : 1.5,
+                    color: _active ? widget.accent : K2Palette.bone,
+                    width: 3,
                   ),
                 ),
                 child: widget.label == null || _active
@@ -120,53 +115,32 @@ class _JoystickControlState extends State<JoystickControl> {
                         child: Text(
                           widget.label!,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.5),
+                            color: K2Palette.bone.withValues(alpha: 0.75),
                             fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.6,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.0,
                           ),
                         ),
                       ),
               ),
+              // Inner ring mark.
               Container(
-                width: widget.size * 0.56,
-                height: widget.size * 0.56,
+                width: widget.size * 0.54,
+                height: widget.size * 0.54,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.10), width: 1),
+                  border: Border.all(color: K2Palette.bone.withValues(alpha: 0.22), width: 1.5),
                 ),
               ),
+              // Square knob: flat fill and ink border, nudged 2 px when active.
               Transform.translate(
-                offset: _knob,
+                offset: _knob + (_active ? const Offset(2, 2) : Offset.zero),
                 child: Container(
-                  width: knobDiameter,
-                  height: knobDiameter,
+                  width: widget.size * 0.36,
+                  height: widget.size * 0.36,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        widget.accent.withValues(alpha: _active ? 0.98 : 0.62),
-                        widget.accent.withValues(alpha: _active ? 0.72 : 0.4),
-                      ],
-                    ),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _active ? widget.accent.withValues(alpha: 0.45) : Colors.black45,
-                        blurRadius: _active ? 18 : 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: knobDiameter * 0.28,
-                      height: knobDiameter * 0.28,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.75),
-                      ),
-                    ),
+                    color: _active ? widget.accent : K2Palette.bone,
+                    border: Border.all(color: K2Palette.ink, width: 3),
                   ),
                 ),
               ),
@@ -178,7 +152,7 @@ class _JoystickControlState extends State<JoystickControl> {
   }
 }
 
-/// Round press-and-hold touch button with a clear pressed state and glow.
+/// Flat touch button: solid colour, 3 px ink border, press offset and a text label.
 class TouchButton extends StatefulWidget {
   const TouchButton({
     super.key,
@@ -223,12 +197,12 @@ class _TouchButtonState extends State<TouchButton> {
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = math.min(15.0, math.max(9.0, widget.size * 0.16));
+    final fontSize = math.min(15.0, math.max(9.0, widget.size * 0.17));
+    final offset = _pressed ? 3.0 : 0.0;
     return Opacity(
       opacity: widget.opacity,
-      child: AnimatedScale(
-        scale: _pressed ? 0.92 : 1.0,
-        duration: const Duration(milliseconds: 70),
+      child: Transform.translate(
+        offset: Offset(offset, offset),
         child: SizedBox(
           width: widget.size,
           height: widget.size,
@@ -240,47 +214,32 @@ class _TouchButtonState extends State<TouchButton> {
             },
             onPointerUp: (event) => _up(event.pointer),
             onPointerCancel: (event) => _up(event.pointer),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 70),
+            child: Container(
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: _pressed
-                      ? [widget.color, widget.color.withValues(alpha: 0.75)]
-                      : [
-                          widget.color.withValues(alpha: 0.45),
-                          widget.color.withValues(alpha: 0.22),
-                        ],
-                ),
-                border: Border.all(
-                  color: widget.color.withValues(alpha: _pressed ? 1.0 : 0.85),
-                  width: _pressed ? 3 : 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: _pressed ? widget.color.withValues(alpha: 0.55) : Colors.black45,
-                    blurRadius: _pressed ? 18 : 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+                color: _pressed ? widget.color : K2Palette.ink.withValues(alpha: 0.72),
+                border: Border.all(color: _pressed ? K2Palette.ink : widget.color, width: 3),
+                boxShadow: _pressed
+                    ? null
+                    : const [
+                        BoxShadow(color: K2Palette.boneGhost, offset: Offset(3, 3), blurRadius: 0),
+                      ],
               ),
               child: Center(
                 child: widget.icon != null
                     ? Icon(
                         widget.icon,
-                        color: Colors.white,
-                        size: widget.size * 0.44,
-                        shadows: const [Shadow(color: Colors.black45, blurRadius: 4)],
+                        color: _pressed ? K2Palette.ink : K2Palette.bone,
+                        size: widget.size * 0.42,
                       )
                     : Text(
                         widget.label,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
+                          color: _pressed ? K2Palette.ink : K2Palette.bone,
+                          fontWeight: FontWeight.w700,
                           fontSize: fontSize,
-                          letterSpacing: 1.0,
-                          shadows: const [Shadow(color: Colors.black54, blurRadius: 4)],
+                          height: 1.0,
+                          letterSpacing: 0.5,
                         ),
                       ),
               ),
