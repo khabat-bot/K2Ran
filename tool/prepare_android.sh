@@ -38,7 +38,7 @@ if path.suffix == ".kts":
     if "abiFilters" not in text:
         text = re.sub(
             r"(minSdk\s*=\s*28[ \t]*\n)",
-            r"\1        ndk {\n            abiFilters += listOf(\"arm64-v8a\")\n        }\n",
+            r'\1        ndk {\n            abiFilters += listOf("arm64-v8a")\n        }\n',
             text,
             count=1,
         )

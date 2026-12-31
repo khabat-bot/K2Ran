@@ -84,6 +84,9 @@ jobs:
       - name: Flutter analyze
         run: flutter analyze
 
+      - name: Flutter test
+        run: flutter test
+
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
 
