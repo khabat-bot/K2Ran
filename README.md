@@ -89,7 +89,7 @@ lib/
   services/                 shared permadeath save
 tool/
   scaffold_platforms.sh     generates android/ios with the current Flutter SDK
-  prepare_android.sh        minSdk 28, arm64 ABI filter, copies libk2ran_core.so, app label
+  prepare_android.sh        minSdk 28, copies libk2ran_core.so into arm64-v8a jniLibs, app label
   prepare_ios.sh            links libk2ran_core.a, iOS 17.4 floor, landscape, display name
 .github/workflows/
   core.yml                  Blood check/test + host build

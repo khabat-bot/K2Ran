@@ -29,29 +29,16 @@ from pathlib import Path
 path = Path(sys.argv[1])
 text = path.read_text()
 
-# Blood's android-arm64 target is built against API 28; the core only ships arm64-v8a.
+# Blood's android-arm64 target is built against API 28. The APK is built with
+# --target-platform android-arm64 and the core only ships in jniLibs/arm64-v8a.
 if path.suffix == ".kts":
     if re.search(r"minSdk\s*=", text):
         text = re.sub(r"minSdk\s*=\s*[^\n]+", "minSdk = 28", text, count=1)
     else:
         text = re.sub(r"minSdkVersion\s+[^\n]+", "minSdkVersion 28", text, count=1)
-    if "abiFilters" not in text:
-        text = re.sub(
-            r"(minSdk\s*=\s*28[ \t]*\n)",
-            r'\1        ndk {\n            abiFilters += listOf("arm64-v8a")\n        }\n',
-            text,
-            count=1,
-        )
 else:
     if re.search(r"minSdkVersion\s+", text):
         text = re.sub(r"minSdkVersion\s+[^\n]+", "minSdkVersion 28", text, count=1)
-    if "abiFilters" not in text:
-        text = re.sub(
-            r"(minSdkVersion\s+28[ \t]*\n)",
-            r"\1        ndk {\n            abiFilters \"arm64-v8a\"\n        }\n",
-            text,
-            count=1,
-        )
 
 path.write_text(text)
 PY
@@ -65,4 +52,4 @@ if [ -f "$manifest" ]; then
 fi
 
 echo "Prepared Android project with $(basename "$so_path")"
-grep -n "minSdk\|abiFilters" "$gradle_file" || true
+grep -n "minSdk" "$gradle_file" || true
