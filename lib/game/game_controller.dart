@@ -159,7 +159,7 @@ class GameController {
     }
     _accumulator += elapsedSeconds;
     var steps = 0;
-    while (_accumulator >= fixedStep && steps < 4) {
+    while (_accumulator >= fixedStep && steps < 4 && _hitstop <= 0) {
       _step(fixedStep);
       _accumulator -= fixedStep;
       steps++;
@@ -225,7 +225,6 @@ class GameController {
       } else if ((events & CoreLayout.evKill) != 0) {
         _hitstop = 0.035;
       }
-      if (_hitstop > 0) break;
     }
 
     if (world.roomIndex != lastSavedRoom) {
