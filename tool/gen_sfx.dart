@@ -1,5 +1,5 @@
 // Synthesizes every sound effect and the looping music track into assets/sfx/.
-// Run before a build: `dart run tool/gen_sfx.dart` (CI runs it too).
+// Run before a build: `dart tool/gen_sfx.dart` (CI runs it too).
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';

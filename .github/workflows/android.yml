@@ -76,7 +76,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Generate sound assets
-        run: dart run tool/gen_sfx.dart
+        run: dart tool/gen_sfx.dart
 
       - name: Scaffold and prepare Android project
         run: |

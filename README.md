@@ -138,7 +138,7 @@ All builds run on GitHub Actions (public repo, free minutes) with caching for th
 (cd core && blood check && blood test)
 
 # Generate the sound assets (needed before Flutter builds)
-dart run tool/gen_sfx.dart
+dart tool/gen_sfx.dart
 
 # Android
 bash tool/scaffold_platforms.sh android
