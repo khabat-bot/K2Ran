@@ -723,6 +723,7 @@ priv fn simulate(
         ints[PI_BULLETS] = bn + 1
         nfire_cd = FIRE_INTERVAL
         nmuzzle = 0.07
+        ev = ev | EV_SHOOT
         spawn_particle(mut ints, mut f, npx + dir_x * 38.0, npy - 8.0 + dir_y * 38.0, dir_x * 180.0, dir_y * 180.0, 0.08)
     }
 
