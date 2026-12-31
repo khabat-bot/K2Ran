@@ -112,17 +112,17 @@ All builds run on GitHub Actions (public repo, free minutes) with caching for th
 
 ```sh
 # Blood core: check, test and build for the host
-cd core && blood check && blood test
+(cd core && blood check && blood test)
 
 # Android
 bash tool/scaffold_platforms.sh android
-# build core: blood build k2ran_core --release --emit cdylib --emit-header build/k2ran_core.h --target android-arm64 -o build/libk2ran_core.so
+(cd core && blood build k2ran_core --release --emit cdylib --emit-header build/k2ran_core.h --target android-arm64 -o build/libk2ran_core.so)
 bash tool/prepare_android.sh core/build/libk2ran_core.so
 flutter pub get && flutter build apk --release --target-platform android-arm64
 
 # iOS (macOS 15+ Apple Silicon, Xcode)
 bash tool/scaffold_platforms.sh ios
-# build core: blood build k2ran_core --release --emit staticlib --emit-header build/k2ran_core.h --target ios-arm64 -o core/build/libk2ran_core.a
+(cd core && blood build k2ran_core --release --emit staticlib --emit-header build/k2ran_core.h --target ios-arm64 -o build/libk2ran_core.a)
 bash tool/prepare_ios.sh core/build/libk2ran_core.a
 flutter pub get && flutter build ios --release --no-codesign
 ```

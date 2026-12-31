@@ -46,7 +46,7 @@ void main() {
     final jump = loaded.layouts[ControlPreset.twinStick]![ControlId.jump]!;
     expect(jump.x, closeTo(0.31, 1e-9));
     expect(jump.y, closeTo(0.42, 1e-9));
-    expect(jump.size, 99);
+    expect(jump.size, 99.0);
     expect(jump.opacity, 0.5);
     expect(loaded.layouts[ControlPreset.twinStick]!.containsKey(ControlId.aimStick), isTrue);
   });
@@ -55,7 +55,7 @@ void main() {
     for (final preset in ControlPreset.values) {
       expect(preset.controls.contains(ControlId.pause), isTrue);
       final config = ControlsConfig.defaults();
-      expect(config.layouts[preset]!.keys.toSet(), preset.controls);
+      expect(config.layouts[preset]!.keys, unorderedEquals(preset.controls));
     }
     expect(ControlPreset.twinStick.usesAimStick, isTrue);
     expect(ControlPreset.stickFire.usesFireButton, isTrue);
