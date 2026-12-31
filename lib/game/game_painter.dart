@@ -221,7 +221,7 @@ class GamePainter extends CustomPainter {
           canvas.drawRect(Rect.fromLTWH(x, y + h * 0.62, w, h * 0.38), bodyDark);
         }
         canvas.drawRect(Rect.fromLTWH(x, y, w, 8), topPaint);
-        canvas.drawRect(Rect.fromLTWH(x, y + 8, w, 3), const Color(0xFF1F8F86));
+        canvas.drawRect(Rect.fromLTWH(x, y + 8, w, 3), Paint()..color = const Color(0xFF1F8F86));
         canvas.drawRect(rect, outline);
       } else {
         final rr = RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), const Radius.circular(7));
@@ -230,7 +230,13 @@ class GamePainter extends CustomPainter {
           RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, 4), const Radius.circular(2)),
           platTop,
         );
-        canvas.drawRRect(rr, outline..strokeWidth = 1.5);
+        canvas.drawRRect(
+          rr,
+          Paint()
+            ..color = K2Palette.ink.withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
       }
     }
   }
