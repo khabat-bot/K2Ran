@@ -1,0 +1,34 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+
+# Generated platform scaffolding (recreated by tool/scaffold_platforms.sh)
+/android/
+/ios/
+/linux/
+/macos/
+/windows/
+/web/
+
+# Blood build output
+/core/build/
+*.a
+*.so
+*.dll
+*.dylib
+*.ipa
+
+# Local artifacts
+/artifacts/
+.DS_Store
+
+# Generated audio (tool/gen_sfx.dart recreates it before builds)
+/assets/sfx/

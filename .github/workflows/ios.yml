@@ -1,0 +1,105 @@
+name: iOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: iOS unsigned IPA (arm64, release)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blood toolchain
+        id: blood-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.blood
+          key: blood-0.0.28-macOS-ARM64
+
+      - name: Install Blood 0.0.28
+        if: steps.blood-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.blood"
+          curl -fsSL -o /tmp/blood.tar.gz \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-macos-arm64.tar.gz"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood"
+          test -x "$HOME/.blood/blood"
+
+      - name: Build Blood core for ios-arm64
+        working-directory: core
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.blood:$PATH"
+          mkdir -p build
+          blood build k2ran_core --release --emit staticlib --emit-header build/k2ran_core.h --target ios-arm64 -o build/libk2ran_core.a
+          ls -lh build/libk2ran_core.a
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Ensure CocoaPods is installed
+        run: |
+          if ! command -v pod >/dev/null 2>&1; then
+            brew install cocoapods
+          fi
+          pod --version
+
+      - name: Generate sound assets
+        run: dart tool/gen_sfx.dart
+
+      - name: Scaffold and prepare iOS project
+        run: |
+          set -euo pipefail
+          bash tool/scaffold_platforms.sh ios
+          bash tool/prepare_ios.sh core/build/libk2ran_core.a
+
+      - name: Flutter analyze
+        run: flutter analyze
+
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+
+      - name: Verify Blood symbols were linked into the app
+        run: |
+          set -euo pipefail
+          bin="build/ios/iphoneos/Runner.app/Runner"
+          ls -lh "$bin"
+          nm -gU "$bin" | grep -q ' _k2ran_version$'
+          nm -gU "$bin" | grep -q ' _k2ran_init$'
+          nm -gU "$bin" | grep -q ' _k2ran_step$'
+          echo "Blood core symbols are exported for Dart FFI."
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          rm -rf build/ios/ipa_payload
+          mkdir -p build/ios/ipa_payload/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa_payload/Payload/Runner.app
+          (cd build/ios/ipa_payload && zip -qry ../../../artifacts/k2ran-ios-unsigned.ipa Payload)
+          ls -lh artifacts/k2ran-ios-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: k2ran-ios-unsigned-ipa
+          path: artifacts/k2ran-ios-unsigned.ipa
+          if-no-files-found: error
