@@ -5,10 +5,10 @@
 class CoreLayout {
   CoreLayout._();
 
-  static const int abiVersion = 1;
+  static const int abiVersion = 2;
 
-  static const int floatsLen = 48448;
-  static const int intsLen = 4640;
+  static const int floatsLen = 68672;
+  static const int intsLen = 6688;
 
   // f32 header
   static const int pfX = 0;
@@ -32,28 +32,44 @@ class CoreLayout {
   static const int pfTime = 18;
   static const int pfAimX = 19;
   static const int pfAimY = 20;
+  static const int pfCamX = 21;
+  static const int pfCamY = 22;
+  static const int pfViewW = 23;
+  static const int pfViewH = 24;
+  static const int pfDashCd = 25;
+  static const int pfDashT = 26;
+  static const int pfShake = 27;
+  static const int pfMuzzle = 28;
+  static const int pfBaseY = 29;
 
   // f32 sections
   static const int fPlatforms = 64;
-  static const int maxPlatforms = 64;
+  static const int maxPlatforms = 256;
   static const int platformStride = 4;
+  static const double solidMinHeight = 32.0;
 
-  static const int fEnemies = 320;
+  static const int fEnemies = 1088;
   static const int maxEnemies = 4096;
-  static const int enemyStride = 8;
+  static const int enemyStride = 12;
   static const int efX = 0;
   static const int efY = 1;
+  static const int efVx = 2;
+  static const int efVy = 3;
   static const int efHp = 4;
   static const int efKind = 5;
   static const int efRadius = 6;
   static const int efFlash = 7;
+  static const int efHomeX = 8;
+  static const int efHomeY = 9;
+  static const int efState = 10;
+  static const int efTimer = 11;
 
-  static const int fBullets = 33088;
+  static const int fBullets = 50240;
   static const int maxBullets = 2048;
   static const int bulletStride = 6;
 
-  static const int fParticles = 45376;
-  static const int maxParticles = 512;
+  static const int fParticles = 62528;
+  static const int maxParticles = 1024;
   static const int particleStride = 6;
 
   // i64 header
@@ -68,6 +84,9 @@ class CoreLayout {
   static const int piGateOpen = 8;
   static const int piDead = 9;
   static const int piKills = 10;
+  static const int piPrevBtn = 11;
+  static const int piAirJumps = 12;
+  static const int piDashDir = 13;
 
   // Logical game viewport height; width follows the device aspect ratio.
   static const double viewHeight = 720.0;
@@ -76,5 +95,5 @@ class CoreLayout {
 
   static const double playerHalfW = 16.0;
   static const double playerHalfH = 26.0;
-  static const double floorH = 40.0;
+  static const double baseH = 72.0;
 }

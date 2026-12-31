@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'game/controls_config.dart';
 import 'screens/home_screen.dart';
 import 'services/save_repository.dart';
+import 'ui/palette.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,10 +41,11 @@ class K2RanApp extends StatelessWidget {
         brightness: Brightness.dark,
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4DE1FF),
+          seedColor: K2Palette.accent,
           brightness: Brightness.dark,
         ),
-        scaffoldBackgroundColor: const Color(0xFF070B18),
+        scaffoldBackgroundColor: K2Palette.bgDeep,
+        splashFactory: InkSparkle.splashFactory,
       ),
       home: HomeScreen(prefs: prefs, saves: saves, controls: controls),
     );

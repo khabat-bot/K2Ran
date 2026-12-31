@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../core/core_layout.dart';
 import '../core/core_library.dart';
@@ -10,6 +11,7 @@ import '../game/game_controller.dart';
 import '../game/game_painter.dart';
 import '../game/input_widgets.dart';
 import '../services/save_repository.dart';
+import '../ui/palette.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -98,16 +100,19 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     });
   }
 
+  /// Maps a screen touch to world coordinates using the current camera.
   void _updateTap(Offset local, Size size, bool active) {
     final f = widget.world.floats;
-    final roomW = f[CoreLayout.pfRoomW];
-    final roomH = f[CoreLayout.pfRoomH];
-    if (roomW <= 0 || roomH <= 0) return;
-    final scale = math.min(size.width / roomW, size.height / roomH);
-    final ox = (size.width - roomW * scale) / 2;
-    final oy = (size.height - roomH * scale) / 2;
-    _input.tapWorldX = (local.dx - ox) / scale;
-    _input.tapWorldY = (local.dy - oy) / scale;
+    final viewW = f[CoreLayout.pfViewW];
+    final viewH = f[CoreLayout.pfViewH];
+    if (viewW <= 0 || viewH <= 0) return;
+    final scale = math.min(size.width / viewW, size.height / viewH);
+    final ox = (size.width - viewW * scale) / 2;
+    final oy = (size.height - viewH * scale) / 2;
+    final camX = f[CoreLayout.pfCamX];
+    final camY = f[CoreLayout.pfCamY];
+    _input.tapWorldX = camX + (local.dx - ox) / scale;
+    _input.tapWorldY = camY + (local.dy - oy) / scale;
     _input.tapActive = active;
   }
 
@@ -122,7 +127,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF070B18),
+      backgroundColor: K2Palette.bgDeep,
       body: LayoutBuilder(
         builder: (context, constraints) {
           final screenSize = constraints.biggest;
@@ -215,7 +220,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           key: const ValueKey('ctl-move-stick'),
           size: geom.size,
           opacity: geom.opacity,
-          accent: const Color(0xFF4DE1FF),
+          accent: K2Palette.accent,
           label: 'MOVE',
           onChanged: (v) {
             _input.moveStickX = v.dx;
@@ -231,7 +236,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           key: const ValueKey('ctl-aim-stick'),
           size: geom.size,
           opacity: geom.opacity,
-          accent: const Color(0xFFFF8A3D),
+          accent: K2Palette.accentWarm,
           label: 'AIM',
           onChanged: (v) {
             _input.aimStickX = v.dx;
@@ -249,20 +254,39 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           key: const ValueKey('ctl-jump'),
           size: geom.size,
           opacity: geom.opacity,
-          color: const Color(0xFF4DE1FF),
+          color: K2Palette.accent,
           label: 'JUMP',
-          icon: Icons.keyboard_double_arrow_up,
-          onChanged: (held) => _input.jumpHeld = held,
+          icon: Icons.keyboard_double_arrow_up_rounded,
+          onChanged: (held) {
+            if (held) HapticFeedback.selectionClick();
+            _input.jumpHeld = held;
+          },
+        );
+      case ControlId.dash:
+        return TouchButton(
+          key: const ValueKey('ctl-dash'),
+          size: geom.size,
+          opacity: geom.opacity,
+          color: K2Palette.accentGreen,
+          label: 'DASH',
+          icon: Icons.fast_forward_rounded,
+          onChanged: (held) {
+            if (held) HapticFeedback.lightImpact();
+            _input.dashHeld = held;
+          },
         );
       case ControlId.fire:
         return TouchButton(
           key: const ValueKey('ctl-fire'),
           size: geom.size,
           opacity: geom.opacity,
-          color: const Color(0xFFFF8A3D),
+          color: K2Palette.accentWarm,
           label: 'FIRE',
-          icon: Icons.bolt,
-          onChanged: (held) => _input.fireHeld = held,
+          icon: Icons.bolt_rounded,
+          onChanged: (held) {
+            if (held) HapticFeedback.selectionClick();
+            _input.fireHeld = held;
+          },
         );
       case ControlId.moveLeft:
         return TouchButton(
@@ -271,7 +295,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           opacity: geom.opacity,
           color: const Color(0xFF7DA2FF),
           label: '',
-          icon: Icons.chevron_left,
+          icon: Icons.chevron_left_rounded,
           onChanged: (held) => _input.leftHeld = held,
         );
       case ControlId.moveRight:
@@ -281,7 +305,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           opacity: geom.opacity,
           color: const Color(0xFF7DA2FF),
           label: '',
-          icon: Icons.chevron_right,
+          icon: Icons.chevron_right_rounded,
           onChanged: (held) => _input.rightHeld = held,
         );
       case ControlId.pause:
@@ -289,9 +313,9 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           key: const ValueKey('ctl-pause'),
           size: geom.size,
           opacity: geom.opacity,
-          color: const Color(0xFFB9C7E6),
+          color: K2Palette.textDim,
           label: '',
-          icon: Icons.pause,
+          icon: Icons.pause_rounded,
           onTap: _togglePause,
         );
     }
@@ -302,12 +326,13 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Health + run stats card.
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            color: K2Palette.panel.withValues(alpha: 0.82),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: K2Palette.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,116 +341,195 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.favorite, size: 14, color: Color(0xFFFF4D6D)),
+                  const Icon(Icons.favorite_rounded, size: 14, color: K2Palette.accentHot),
                   const SizedBox(width: 6),
                   Text(
                     '${hud.hp.ceil()}/${hud.maxHp.round()}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: K2Palette.textMain,
+                    ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Text(
                     'ROOM ${hud.room}',
                     style: const TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF4DE1FF),
-                      letterSpacing: 1.0,
+                      fontWeight: FontWeight.w900,
+                      color: K2Palette.accent,
+                      letterSpacing: 1.1,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 6),
               SizedBox(
-                width: 132,
-                height: 6,
+                width: 148,
+                height: 8,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: hpRatio,
                     backgroundColor: Colors.white.withValues(alpha: 0.12),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      hpRatio > 0.35 ? const Color(0xFFFF4D6D) : const Color(0xFFFF8A3D),
+                      hpRatio > 0.35 ? K2Palette.accentHot : K2Palette.accentWarm,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(
                 'KILLS ${hud.kills}',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 10,
-                  letterSpacing: 1.1,
-                  color: Colors.white.withValues(alpha: 0.65),
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: K2Palette.textDim,
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(width: 10),
+        // Level progress + enemies remaining + gate callout.
         Expanded(
           child: Align(
             alignment: Alignment.topCenter,
             child: hud.dead
                 ? const SizedBox.shrink()
                 : Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: hud.gateOpen
-                          ? const Color(0xFF14532D).withValues(alpha: 0.9)
-                          : Colors.black.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(20),
+                          ? const Color(0xFF0E3D2C).withValues(alpha: 0.9)
+                          : K2Palette.panel.withValues(alpha: 0.82),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: hud.gateOpen
-                            ? const Color(0xFF2FD37A)
-                            : Colors.white.withValues(alpha: 0.12),
+                        color: hud.gateOpen ? K2Palette.accentGreen : K2Palette.border,
                       ),
                     ),
-                    child: Text(
-                      hud.gateOpen
-                          ? 'ROOM CLEAR — GO TO THE GATE →'
-                          : 'ENEMIES ${hud.enemiesLeft}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.0,
-                        color: hud.gateOpen ? const Color(0xFFB9FFD6) : Colors.white,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 210,
+                          height: 10,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: 210 * hud.progress,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: K2Palette.accent.withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: (210 * hud.progress - 5).clamp(0.0, 200.0).toDouble(),
+                                top: -3,
+                                child: Container(
+                                  width: 10,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    color: K2Palette.textMain,
+                                    borderRadius: BorderRadius.circular(4),
+                                    boxShadow: const [
+                                      BoxShadow(color: K2Palette.accent, blurRadius: 8),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: -2,
+                                top: -4,
+                                child: Icon(
+                                  Icons.flag_rounded,
+                                  size: 17,
+                                  color: hud.gateOpen ? K2Palette.accentGreen : K2Palette.textDim,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          hud.gateOpen
+                              ? 'ROOM CLEAR — GO THROUGH THE GATE →'
+                              : 'ENEMIES LEFT ${hud.enemiesLeft}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.1,
+                            color: hud.gateOpen ? K2Palette.accentGreen : K2Palette.textMain,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
           ),
         ),
-        const SizedBox(width: 60),
+        const SizedBox(width: 52),
       ],
     );
   }
 
   Widget _buildPauseOverlay() {
     return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.65),
+      child: ColoredBox(
+        color: K2Palette.ink.withValues(alpha: 0.72),
         child: Center(
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(26, 22, 26, 22),
             decoration: BoxDecoration(
-              color: const Color(0xFF101A30),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+              color: K2Palette.panel,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: K2Palette.borderStrong),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 30, offset: Offset(0, 10))],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
                   'PAUSED',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2.0),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 3.0,
+                    color: K2Palette.textMain,
+                  ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _togglePause,
-                  child: const Text('RESUME'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: K2Palette.accent,
+                    foregroundColor: K2Palette.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                  ),
+                  child: const Text('RESUME', style: TextStyle(fontWeight: FontWeight.w900)),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: K2Palette.textMain,
+                    side: const BorderSide(color: K2Palette.borderStrong),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  ),
                   child: const Text('QUIT TO MENU'),
                 ),
               ],
@@ -438,15 +542,16 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   Widget _buildDeathOverlay(HudState hud) {
     return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.72),
+      child: ColoredBox(
+        color: K2Palette.ink.withValues(alpha: 0.78),
         child: Center(
           child: Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A0F18),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFFF4D6D).withValues(alpha: 0.7)),
+              color: const Color(0xFF1D1018),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: K2Palette.accentHot.withValues(alpha: 0.8), width: 2),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 30, offset: Offset(0, 10))],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -454,31 +559,32 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                 const Text(
                   'RUN LOST',
                   style: TextStyle(
-                    fontSize: 28,
+                    fontSize: 30,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 3.0,
-                    color: Color(0xFFFF4D6D),
+                    letterSpacing: 4.0,
+                    color: K2Palette.accentHot,
                   ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
                   'Permadeath — the shared save was wiped.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFFE6D7DC)),
+                  style: TextStyle(fontSize: 13, color: K2Palette.textMain),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Room ${hud.room} · Kills ${hud.kills}',
-                  style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.6)),
+                  style: const TextStyle(fontSize: 12, color: K2Palette.textDim),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 FilledButton(
                   key: const ValueKey('new-run'),
                   onPressed: _startNewRun,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF4D6D),
+                    backgroundColor: K2Palette.accentHot,
                     foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
                   ),
-                  child: const Text('START NEW RUN'),
+                  child: const Text('START NEW RUN', style: TextStyle(fontWeight: FontWeight.w900)),
                 ),
               ],
             ),

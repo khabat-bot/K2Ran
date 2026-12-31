@@ -51,9 +51,10 @@ void main() {
     expect(loaded.layouts[ControlPreset.twinStick]!.containsKey(ControlId.aimStick), isTrue);
   });
 
-  test('every preset includes pause and exposes its aim style', () {
+  test('every preset includes pause, dash and exposes its aim style', () {
     for (final preset in ControlPreset.values) {
       expect(preset.controls.contains(ControlId.pause), isTrue);
+      expect(preset.controls.contains(ControlId.dash), isTrue);
       final config = ControlsConfig.defaults();
       expect(config.layouts[preset]!.keys, unorderedEquals(preset.controls));
     }

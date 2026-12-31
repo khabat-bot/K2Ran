@@ -16,6 +16,7 @@ class InputState {
   bool leftHeld = false;
   bool rightHeld = false;
   bool jumpHeld = false;
+  bool dashHeld = false;
   bool fireHeld = false;
   bool tapActive = false;
   double tapWorldX = 0;
@@ -30,6 +31,7 @@ class InputState {
     leftHeld = false;
     rightHeld = false;
     jumpHeld = false;
+    dashHeld = false;
     fireHeld = false;
     tapActive = false;
   }
@@ -46,6 +48,8 @@ class HudState {
     required this.gateOpen,
     required this.dead,
     required this.seed,
+    required this.playerX,
+    required this.levelW,
   });
 
   final int room;
@@ -56,6 +60,10 @@ class HudState {
   final bool gateOpen;
   final bool dead;
   final int seed;
+  final double playerX;
+  final double levelW;
+
+  double get progress => levelW <= 0 ? 0 : (playerX / levelW).clamp(0.0, 1.0).toDouble();
 
   @override
   bool operator ==(Object other) {
@@ -67,11 +75,14 @@ class HudState {
         other.kills == kills &&
         other.gateOpen == gateOpen &&
         other.dead == dead &&
-        other.seed == seed;
+        other.seed == seed &&
+        other.playerX == playerX &&
+        other.levelW == levelW;
   }
 
   @override
-  int get hashCode => Object.hash(room, enemiesLeft, hp, maxHp, kills, gateOpen, dead, seed);
+  int get hashCode =>
+      Object.hash(room, enemiesLeft, hp, maxHp, kills, gateOpen, dead, seed, playerX, levelW);
 }
 
 typedef RoomUnlockedCallback = Future<void> Function(int seed, int roomIndex);
@@ -103,6 +114,8 @@ class GameController {
       gateOpen: false,
       dead: false,
       seed: 0,
+      playerX: 0,
+      levelW: 1,
     ),
   );
 
@@ -188,6 +201,7 @@ class GameController {
       aimY: aimY,
       jumpHeld: input.jumpHeld,
       fireHeld: fire,
+      dashHeld: input.dashHeld,
       dt: dt,
     );
 
@@ -211,6 +225,8 @@ class GameController {
       gateOpen: world.gateOpen,
       dead: world.dead,
       seed: runSeed,
+      playerX: world.playerX,
+      levelW: world.roomW,
     );
     if (force || next != hud.value) {
       hud.value = next;

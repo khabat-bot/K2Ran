@@ -3,29 +3,36 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Every interactive control the player can customize.
-enum ControlId { moveStick, aimStick, moveLeft, moveRight, jump, fire, pause }
+enum ControlId { moveStick, aimStick, moveLeft, moveRight, jump, dash, fire, pause }
 
 /// Input styles. Each preset maps one of the four aim/shoot styles the game supports.
 enum ControlPreset {
-  twinStick(
-    'Twin Sticks',
-    'Left stick moves, right stick aims and fires, jump button.',
-    {ControlId.moveStick, ControlId.aimStick, ControlId.jump, ControlId.pause},
+  buttonsAuto(
+    'Buttons + Auto-aim',
+    'Left/right buttons move, fire shoots with auto-aim; jump, dash and fire sit in a right-thumb cluster.',
+    {
+      ControlId.moveLeft,
+      ControlId.moveRight,
+      ControlId.jump,
+      ControlId.dash,
+      ControlId.fire,
+      ControlId.pause,
+    },
   ),
   stickFire(
     'Stick + Fire',
-    'Left stick moves, fire button shoots with auto-aim, jump button.',
-    {ControlId.moveStick, ControlId.jump, ControlId.fire, ControlId.pause},
+    'Left stick moves, fire button shoots with auto-aim; jump and dash on the right.',
+    {ControlId.moveStick, ControlId.jump, ControlId.dash, ControlId.fire, ControlId.pause},
   ),
-  buttonsAuto(
-    'Buttons + Auto-aim',
-    'Left/right buttons move, fire button shoots with auto-aim.',
-    {ControlId.moveLeft, ControlId.moveRight, ControlId.jump, ControlId.fire, ControlId.pause},
+  twinStick(
+    'Twin Sticks',
+    'Move stick plus aim stick (aim and fire while held), with jump and dash buttons.',
+    {ControlId.moveStick, ControlId.aimStick, ControlId.jump, ControlId.dash, ControlId.pause},
   ),
   tapShoot(
     'Stick + Tap',
-    'Left stick moves, tap or drag the play field to aim and shoot.',
-    {ControlId.moveStick, ControlId.jump, ControlId.pause},
+    'Move stick and tap or drag the level to aim and shoot; jump and dash buttons.',
+    {ControlId.moveStick, ControlId.jump, ControlId.dash, ControlId.pause},
   );
 
   const ControlPreset(this.label, this.description, this.controls);
@@ -100,31 +107,35 @@ class ControlsConfig {
 
   static ControlsConfig defaults() {
     return ControlsConfig(
-      preset: ControlPreset.stickFire,
+      preset: ControlPreset.buttonsAuto,
       layouts: {
-        ControlPreset.twinStick: {
-          ControlId.moveStick: const ControlGeom(x: 0.15, y: 0.70, size: 156, opacity: 0.45),
-          ControlId.aimStick: const ControlGeom(x: 0.85, y: 0.70, size: 156, opacity: 0.45),
-          ControlId.jump: const ControlGeom(x: 0.76, y: 0.30, size: 78, opacity: 0.65),
-          ControlId.pause: const ControlGeom(x: 0.955, y: 0.11, size: 44, opacity: 0.75),
+        ControlPreset.buttonsAuto: {
+          ControlId.moveLeft: const ControlGeom(x: 0.075, y: 0.76, size: 94, opacity: 0.55),
+          ControlId.moveRight: const ControlGeom(x: 0.225, y: 0.76, size: 94, opacity: 0.55),
+          ControlId.jump: const ControlGeom(x: 0.71, y: 0.42, size: 84, opacity: 0.70),
+          ControlId.dash: const ControlGeom(x: 0.855, y: 0.30, size: 68, opacity: 0.65),
+          ControlId.fire: const ControlGeom(x: 0.865, y: 0.66, size: 98, opacity: 0.72),
+          ControlId.pause: const ControlGeom(x: 0.955, y: 0.12, size: 42, opacity: 0.75),
         },
         ControlPreset.stickFire: {
-          ControlId.moveStick: const ControlGeom(x: 0.15, y: 0.70, size: 156, opacity: 0.45),
-          ControlId.jump: const ControlGeom(x: 0.88, y: 0.28, size: 80, opacity: 0.65),
-          ControlId.fire: const ControlGeom(x: 0.86, y: 0.66, size: 104, opacity: 0.7),
-          ControlId.pause: const ControlGeom(x: 0.955, y: 0.11, size: 44, opacity: 0.75),
+          ControlId.moveStick: const ControlGeom(x: 0.155, y: 0.68, size: 136, opacity: 0.50),
+          ControlId.jump: const ControlGeom(x: 0.70, y: 0.42, size: 84, opacity: 0.70),
+          ControlId.dash: const ControlGeom(x: 0.855, y: 0.30, size: 68, opacity: 0.65),
+          ControlId.fire: const ControlGeom(x: 0.865, y: 0.66, size: 98, opacity: 0.72),
+          ControlId.pause: const ControlGeom(x: 0.955, y: 0.12, size: 42, opacity: 0.75),
         },
-        ControlPreset.buttonsAuto: {
-          ControlId.moveLeft: const ControlGeom(x: 0.08, y: 0.76, size: 86, opacity: 0.55),
-          ControlId.moveRight: const ControlGeom(x: 0.24, y: 0.76, size: 86, opacity: 0.55),
-          ControlId.jump: const ControlGeom(x: 0.88, y: 0.28, size: 80, opacity: 0.65),
-          ControlId.fire: const ControlGeom(x: 0.86, y: 0.66, size: 104, opacity: 0.7),
-          ControlId.pause: const ControlGeom(x: 0.955, y: 0.11, size: 44, opacity: 0.75),
+        ControlPreset.twinStick: {
+          ControlId.moveStick: const ControlGeom(x: 0.155, y: 0.68, size: 132, opacity: 0.50),
+          ControlId.aimStick: const ControlGeom(x: 0.855, y: 0.70, size: 122, opacity: 0.50),
+          ControlId.jump: const ControlGeom(x: 0.70, y: 0.42, size: 82, opacity: 0.70),
+          ControlId.dash: const ControlGeom(x: 0.855, y: 0.31, size: 66, opacity: 0.65),
+          ControlId.pause: const ControlGeom(x: 0.955, y: 0.12, size: 42, opacity: 0.75),
         },
         ControlPreset.tapShoot: {
-          ControlId.moveStick: const ControlGeom(x: 0.15, y: 0.70, size: 156, opacity: 0.45),
-          ControlId.jump: const ControlGeom(x: 0.88, y: 0.64, size: 86, opacity: 0.65),
-          ControlId.pause: const ControlGeom(x: 0.955, y: 0.11, size: 44, opacity: 0.75),
+          ControlId.moveStick: const ControlGeom(x: 0.155, y: 0.68, size: 136, opacity: 0.50),
+          ControlId.jump: const ControlGeom(x: 0.865, y: 0.68, size: 86, opacity: 0.70),
+          ControlId.dash: const ControlGeom(x: 0.71, y: 0.78, size: 68, opacity: 0.65),
+          ControlId.pause: const ControlGeom(x: 0.955, y: 0.12, size: 42, opacity: 0.75),
         },
       },
     );

@@ -4,23 +4,26 @@ K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are proc
 
 **Current state (first slice):** a playable single-player slice for iPhone and Android. For now GitHub Actions builds the **iOS IPA** automatically (the test device is an iPhone); the Android APK workflow is kept manual-only (`workflow_dispatch`). Co-op, the full weapon/accessory catalog, PC and browser builds come next (see the roadmap at the bottom of the chat).
 
-> Placeholder art only right now: rectangles, circles and batched points. Movement, room generation, combat, permadeath save and the control editor are real.
+> Placeholder art only right now: outlined shapes, batched points, layered parallax and a dusk palette. Movement, multi-screen level generation, camera, combat, permadeath save and the control editor are real.
 
 ---
 
 ## What is in this slice
 
-- **Procedural rooms** — each room is generated from `(run seed, room index)` in the Blood core: three platform tiers, a floor, an exit gate and a mix of crawlers, flyers and brutes. The layout and spawns are deterministic for a given seed and room, so co-op clients will agree on the room without sharing geometry.
+- **Multi-screen levels, not single-screen rooms** — each level is 4.4 view-widths wide (about 4–5 screens). It has a continuous base floor (no bottomless pits), terraced plateaus with 85 px steps, one-way platform routes, jumpable pillar pairs, arenas and a flat exit clearing with the gate at the far right. Layout and spawns are deterministic from `(run seed, room index)`.
+- **Reachability by construction** — the movement envelope is fixed first (run 440, variable jump ~188 px, double jump ~328 px total, dash), then the generator keeps every step, gap and platform inside it: step height 85 px, platform rise up to 96 px with 118 px gaps, pillars ≤ 170 px with an entry step. Nothing is placed above what the player can reach.
+- **Scrolling camera** — the core tracks the camera with smoothing, gated directional look-ahead and level clamping. The painter, tap-to-shoot aiming and HUD progress bar all read that same camera.
 - **Clear to advance** — the gate stays locked until every enemy is dead, then opens. Walking into it unlocks the next room and checkpoints the shared save.
-- **Thousands of enemies** — rooms scale from 60 enemies at room 1 up to 2,400 alive at once, simulated in Blood with dense arrays and a spatial hash (no allocation per frame). The renderer batches enemies, bullets and particles into a handful of `drawRawPoints` calls.
-- **Fast movement** — acceleration-based run speed, variable-height jump, double jump, coyote time and jump buffering.
+- **Thousands of enemies** — rooms scale from 60 enemies at room 1 up to 2,400 alive at once, spread across the whole level, simulated in Blood with dense arrays and a spatial hash (no allocation per frame). Enemies patrol their home lane/platform and only aggro when the player comes within 720 px (with a 1,150 px leash), so the level is readable instead of a zerg rush.
+- **Fast, fun movement** — acceleration-based run speed, variable-height jump, double jump, coyote time, jump buffering and a dash (button bit 2) with a 0.55 s cooldown and brief invulnerability. Bullets have tracers, pierce up to four enemies, stop on solid terrain and flash enemies on hit; kills, hits and dashes emit particles and muzzle flashes, and taking damage shakes the screen.
 - **One shared permadeath save** — `SaveRepository` stores one run `{seed, roomIndex}` in shared preferences. Single player and (later) co-op use the same record. Clearing a room saves the new unlocked room. Dying wipes the save; a new run starts from room 1 with a new seed.
-- **Touch controls** — four presets plus full per-control customization:
-  - **Twin Sticks** — move stick + aim stick (aim joystick, fires while held) + jump.
-  - **Stick + Fire** — move stick + fire button (auto-aim) + jump. Default.
-  - **Buttons + Auto-aim** — left/right move buttons + fire button (auto-aim) + jump.
-  - **Stick + Tap** — move stick + tap/drag anywhere on the play field to aim and shoot (tap, aim joystick, auto-aim and joystick + fire button are all covered).
-  - Every control (sticks, buttons and pause) can be dragged to a new position and given its own size and opacity. Layouts are stored per preset.
+- **Touch controls** — designed around the research findings for mobile platformers (precise move buttons beat sticks; cluster actions for the right thumb; clear pressed states; haptics on jump/dash/fire). Four presets plus full per-control customization:
+  - **Buttons + Auto-aim** — left/right move buttons, fire (auto-aim), jump and dash in a right-thumb cluster. Default.
+  - **Stick + Fire** — left move stick (with 14% deadzone and rescaling), fire button (auto-aim), jump and dash.
+  - **Twin Sticks** — move stick + aim stick (aim and fires while held), with jump and dash buttons.
+  - **Stick + Tap** — move stick and tap or drag the level to aim and shoot (touch is mapped through the camera), with jump and dash buttons.
+  - Every control (sticks, move buttons, jump, dash, fire, pause) can be dragged to a new position and given its own size and opacity. Layouts are stored per preset. The joystick, buttons, HUD, menus and overlays use one shared palette (`lib/ui/palette.dart`).
+  - The aim/shoot styles cover tap, aim joystick, auto-aim and joystick + fire button.
 
 ### Not in this slice yet
 
@@ -57,12 +60,16 @@ Blood is early pre-alpha (we pin **v0.0.28**), so the architecture only relies o
 
 The Flutter side allocates two buffers once and passes them into every call — no allocation happens inside the core per frame:
 
-- `i64[4640]` — header (room index, seed, RNG, counts, gate/dead/kill flags) and a 512-cell spatial hash grid (`heads` + `next` links).
-- `f32[48448]` — fixed sections for the player, platforms, up to 4,096 enemies, 2,048 bullets and 512 particles.
+- `i64[6688]` — header (room index, seed, RNG, counts, gate/dead/kill flags, dash direction) and a 2,560-cell spatial hash grid (`heads` + `next` links) covering a 12,800 px wide level.
+- `f32[68672]` — fixed sections for the player and camera header, 256 platforms, up to 4,096 enemies (12 floats each: position, velocity, hp, kind, radius, flash, home point, aggro state, patrol direction), 2,048 bullets and 1,024 particles.
 
-Exports: `k2ran_version()`, `k2ran_init(ints, floats, seed, roomIndex, width, height)`, `k2ran_step(ints, floats, moveX, aimX, aimY, buttons, dt)`. `buttons` bit 0 = jump held, bit 1 = fire held; the core edge-detects jump presses itself and auto-aims at the nearest live enemy when fire is held with no aim vector. Layout constants live in `core/core.blood` and `lib/core/core_layout.dart` and share `ABI_VERSION = 1`.
+Exports: `k2ran_version()`, `k2ran_init(ints, floats, seed, roomIndex, viewWidth, viewHeight)`, `k2ran_step(ints, floats, moveX, aimX, aimY, buttons, dt)`. The width/height passed to `k2ran_init` are the logical viewport; the core generates a level 4.4 view-widths wide and reuses that viewport for camera clamping. `buttons` bit 0 = jump held, bit 1 = fire held, bit 2 = dash held; the core edge-detects jump and dash presses itself and auto-aims at the nearest live enemy within 1,000 px when fire is held with no aim vector. Layout constants live in `core/core.blood` and `lib/core/core_layout.dart` and share `ABI_VERSION = 2`.
 
-The core is simulated at a fixed 60 Hz step from a Flutter `Ticker`; rendering reads the state buffers directly.
+The core is simulated at a fixed 60 Hz step from a Flutter `Ticker`; rendering reads the state buffers directly, including the core's camera.
+
+### Design notes from research
+
+The level generator, camera and touch controls follow the common guidance found when researching 2D platformer design: lock the movement envelope and place every obstacle inside it; give every jump a readable landing; smooth the camera in a frame-rate-independent way and gate directional look-ahead so players see hazards coming without being whipped around; prefer precise move buttons for platforming while keeping joystick and twin-stick options; cluster right-thumb actions and give buttons clear pressed feedback plus haptics.
 
 ### Online plan (next milestone, not in this slice)
 
@@ -87,6 +94,7 @@ lib/
   game/                     controller (fixed step), painter, touch widgets, controls config
   screens/                  home, game, controls editor
   services/                 shared permadeath save
+  ui/                       shared palette
 tool/
   scaffold_platforms.sh     generates android/ios with the current Flutter SDK
   prepare_android.sh        minSdk 28, copies libk2ran_core.so into arm64-v8a jniLibs, app label
@@ -133,9 +141,11 @@ Blood 0.0.28 installs from its GitHub release archives (`blood-0.0.28-linux-x86_
 
 ## What to test in this build
 
-1. Home screen loads and says **BLOOD CORE v1 READY**.
-2. Start Run: move, jump (tap again for double jump), shoot, and clear the room. The gate turns green and pulses; walk into it to load room 2.
-3. Die on purpose: the run-lost overlay appears and the shared save is wiped; Start New Run starts at room 1 with a new seed.
-4. Kill the app mid-run and reopen: Continue resumes at the last cleared room.
-5. Controls: switch presets, drag controls, change size and opacity, then play with the changed layout. Try Twin Sticks, Stick + Tap and Buttons + Auto-aim.
-6. Performance feel: rooms grow by 45 enemies per room (up to 2,400); watch how movement, aiming and frame rate hold up on the phone.
+1. Home screen loads and says **BLOOD CORE v2 READY**.
+2. Start Run: explore the wide level — the camera should scroll smoothly and show what is ahead; the HUD bar tracks your position toward the gate on the far right.
+3. Climb the stepped plateaus, jump the pillar pairs and platform routes, use the dash (green button), and check that every route is reachable.
+4. Clear the enemies (they patrol until you get close); the gate glows green — walk into it to load the next multi-screen level.
+5. Die on purpose: the run-lost overlay appears and the shared save is wiped; Start New Run starts at room 1 with a new seed.
+6. Kill the app mid-run and reopen: Continue resumes at the last cleared room.
+7. Controls: the default is Buttons + Auto-aim; try Stick + Fire, Twin Sticks and Stick + Tap, then drag/resize/fade controls and play with the changed layout.
+8. Performance feel as enemy counts grow (60 at room 1, +45 per room, up to 2,400 spread over the level).

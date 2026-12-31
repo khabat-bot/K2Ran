@@ -133,7 +133,8 @@ class CoreWorld {
     }
   }
 
-  /// Generates the room for [roomIndex] from [seed]. Deterministic.
+  /// Generates the level for [roomIndex] from [seed]. Deterministic.
+  /// [width] and [height] are the logical viewport dimensions.
   void init({
     required int seed,
     required int roomIndex,
@@ -164,12 +165,14 @@ class CoreWorld {
     required double aimY,
     required bool jumpHeld,
     required bool fireHeld,
+    required bool dashHeld,
     required double dt,
   }) {
     _ensureAlive();
     var buttons = 0;
     if (jumpHeld) buttons |= 1;
     if (fireHeld) buttons |= 2;
+    if (dashHeld) buttons |= 4;
     final status = _stepFn(
       _ints,
       CoreLayout.intsLen,
@@ -200,6 +203,9 @@ class CoreWorld {
   double get playerY => floats[CoreLayout.pfY];
   double get roomW => floats[CoreLayout.pfRoomW];
   double get roomH => floats[CoreLayout.pfRoomH];
+  double get camX => floats[CoreLayout.pfCamX];
+  double get viewW => floats[CoreLayout.pfViewW];
+  double get viewH => floats[CoreLayout.pfViewH];
 
   void _ensureAlive() {
     if (_disposed) throw StateError('CoreWorld was disposed.');

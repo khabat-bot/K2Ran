@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../game/controls_config.dart';
+import '../ui/palette.dart';
 
 class ControlsScreen extends StatefulWidget {
   const ControlsScreen({super.key, required this.config, required this.prefs});
@@ -32,15 +33,17 @@ class _ControlsScreenState extends State<ControlsScreen> {
     switch (id) {
       case ControlId.moveStick:
       case ControlId.jump:
-        return const Color(0xFF4DE1FF);
+        return K2Palette.accent;
       case ControlId.aimStick:
       case ControlId.fire:
-        return const Color(0xFFFF8A3D);
+        return K2Palette.accentWarm;
+      case ControlId.dash:
+        return K2Palette.accentGreen;
       case ControlId.moveLeft:
       case ControlId.moveRight:
         return const Color(0xFF7DA2FF);
       case ControlId.pause:
-        return const Color(0xFFB9C7E6);
+        return K2Palette.textDim;
     }
   }
 
@@ -48,17 +51,19 @@ class _ControlsScreenState extends State<ControlsScreen> {
     switch (id) {
       case ControlId.moveStick:
       case ControlId.aimStick:
-        return Icons.control_camera;
+        return Icons.control_camera_rounded;
       case ControlId.jump:
-        return Icons.keyboard_double_arrow_up;
+        return Icons.keyboard_double_arrow_up_rounded;
+      case ControlId.dash:
+        return Icons.fast_forward_rounded;
       case ControlId.fire:
-        return Icons.bolt;
+        return Icons.bolt_rounded;
       case ControlId.moveLeft:
-        return Icons.chevron_left;
+        return Icons.chevron_left_rounded;
       case ControlId.moveRight:
-        return Icons.chevron_right;
+        return Icons.chevron_right_rounded;
       case ControlId.pause:
-        return Icons.pause;
+        return Icons.pause_rounded;
     }
   }
 
@@ -74,6 +79,8 @@ class _ControlsScreenState extends State<ControlsScreen> {
         return 'Move right';
       case ControlId.jump:
         return 'Jump';
+      case ControlId.dash:
+        return 'Dash';
       case ControlId.fire:
         return 'Fire';
       case ControlId.pause:
@@ -89,10 +96,14 @@ class _ControlsScreenState extends State<ControlsScreen> {
     final geom = selected == null ? null : layout[selected];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF070B18),
+      backgroundColor: K2Palette.bgDeep,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F1B36),
-        title: const Text('CONTROLS'),
+        backgroundColor: K2Palette.bgMid,
+        foregroundColor: K2Palette.textMain,
+        title: const Text(
+          'CONTROLS',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2.0),
+        ),
         actions: [
           TextButton(
             onPressed: () {
@@ -101,7 +112,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
               });
               _save();
             },
-            child: const Text('RESET LAYOUT'),
+            child: const Text('RESET LAYOUT', style: TextStyle(color: K2Palette.accent)),
           ),
         ],
       ),
@@ -115,9 +126,13 @@ class _ControlsScreenState extends State<ControlsScreen> {
                 flex: 5,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF101A30),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF0A1226), Color(0xFF142A4A)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: K2Palette.border),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: LayoutBuilder(
@@ -127,6 +142,19 @@ class _ControlsScreenState extends State<ControlsScreen> {
                       final scale = (h / 400.0).clamp(0.55, 1.5).toDouble();
                       return Stack(
                         children: [
+                          // Mini ground strip so the preview reads as a game screen.
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 18,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: K2Palette.terrain,
+                                border: Border(top: BorderSide(color: K2Palette.terrainTop, width: 2)),
+                              ),
+                            ),
+                          ),
                           Positioned(
                             left: 10,
                             top: 8,
@@ -135,7 +163,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                               style: TextStyle(
                                 fontSize: 10,
                                 letterSpacing: 1.1,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                                 color: Colors.white.withValues(alpha: 0.45),
                               ),
                             ),
@@ -165,8 +193,11 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                       height: g.size * scale,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: _accentFor(id).withValues(
-                                          alpha: selected == id ? 0.75 : 0.4,
+                                        gradient: RadialGradient(
+                                          colors: [
+                                            _accentFor(id).withValues(alpha: selected == id ? 0.85 : 0.5),
+                                            _accentFor(id).withValues(alpha: selected == id ? 0.55 : 0.25),
+                                          ],
                                         ),
                                         border: Border.all(
                                           color: selected == id
@@ -174,12 +205,19 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                               : _accentFor(id).withValues(alpha: 0.9),
                                           width: selected == id ? 3 : 2,
                                         ),
+                                        boxShadow: [
+                                          if (selected == id)
+                                            BoxShadow(
+                                              color: _accentFor(id).withValues(alpha: 0.5),
+                                              blurRadius: 16,
+                                            ),
+                                        ],
                                       ),
                                       child: Center(
                                         child: Icon(
                                           _iconFor(id),
                                           color: Colors.white,
-                                          size: g.size * scale * 0.36,
+                                          size: g.size * scale * 0.38,
                                         ),
                                       ),
                                     ),
@@ -199,15 +237,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'PRESET',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
-                          color: Color(0xFFB9C7E6),
-                        ),
-                      ),
+                      const _SectionLabel('PRESET'),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
@@ -217,6 +247,15 @@ class _ControlsScreenState extends State<ControlsScreen> {
                             ChoiceChip(
                               label: Text(p.label, style: const TextStyle(fontSize: 11)),
                               selected: p == preset,
+                              selectedColor: K2Palette.accent.withValues(alpha: 0.28),
+                              backgroundColor: K2Palette.panel,
+                              side: BorderSide(
+                                color: p == preset ? K2Palette.accent : K2Palette.border,
+                              ),
+                              labelStyle: TextStyle(
+                                color: p == preset ? K2Palette.textMain : K2Palette.textDim,
+                                fontWeight: FontWeight.w700,
+                              ),
                               onSelected: (_) {
                                 setState(() {
                                   _config.preset = p;
@@ -230,30 +269,19 @@ class _ControlsScreenState extends State<ControlsScreen> {
                       const SizedBox(height: 8),
                       Text(
                         preset.description,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.white.withValues(alpha: 0.65),
-                        ),
+                        style: const TextStyle(fontSize: 11, color: K2Palette.textDim),
                       ),
                       const SizedBox(height: 12),
-                      const Divider(height: 1),
+                      Divider(height: 1, color: K2Palette.border),
                       const SizedBox(height: 10),
                       if (selected != null && geom != null) ...[
-                        Text(
-                          _labelFor(selected).toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.4,
-                            color: Color(0xFFB9C7E6),
-                          ),
-                        ),
+                        _SectionLabel(_labelFor(selected).toUpperCase()),
                         const SizedBox(height: 4),
                         Row(
                           children: [
                             const SizedBox(
                               width: 46,
-                              child: Text('Size', style: TextStyle(fontSize: 11)),
+                              child: Text('Size', style: TextStyle(fontSize: 11, color: K2Palette.textDim)),
                             ),
                             Expanded(
                               child: Slider(
@@ -261,6 +289,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                 min: ControlGeom.minSize,
                                 max: ControlGeom.maxSize,
                                 activeColor: _accentFor(selected),
+                                inactiveColor: Colors.white.withValues(alpha: 0.15),
                                 onChanged: (v) {
                                   setState(() {
                                     layout[selected] = geom.copyWith(size: v);
@@ -283,7 +312,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                           children: [
                             const SizedBox(
                               width: 46,
-                              child: Text('Opacity', style: TextStyle(fontSize: 11)),
+                              child: Text('Opacity', style: TextStyle(fontSize: 11, color: K2Palette.textDim)),
                             ),
                             Expanded(
                               child: Slider(
@@ -291,6 +320,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                 min: ControlGeom.minOpacity,
                                 max: 1.0,
                                 activeColor: _accentFor(selected),
+                                inactiveColor: Colors.white.withValues(alpha: 0.15),
                                 onChanged: (v) {
                                   setState(() {
                                     layout[selected] = geom.copyWith(opacity: v);
@@ -312,16 +342,13 @@ class _ControlsScreenState extends State<ControlsScreen> {
                       ] else
                         const Text(
                           'Tap a control to edit its size and opacity. Drag it to move it.',
-                          style: TextStyle(fontSize: 11),
+                          style: TextStyle(fontSize: 11, color: K2Palette.textDim),
                         ),
                       const SizedBox(height: 8),
                       Text(
                         'Every control in the selected preset can be moved, resized and faded. '
                         'Layouts are stored per preset.',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
-                        ),
+                        style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.4)),
                       ),
                     ],
                   ),
@@ -330,6 +357,25 @@ class _ControlsScreenState extends State<ControlsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.5,
+        color: K2Palette.textDim,
       ),
     );
   }
