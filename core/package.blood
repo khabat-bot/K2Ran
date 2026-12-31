@@ -1,0 +1,4 @@
+Package {
+    name: "k2ran_core"
+    ffi: Ffi { symbols: ["k2ran_*", "@indirect"] }
+}

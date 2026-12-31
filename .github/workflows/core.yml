@@ -1,0 +1,54 @@
+name: Core
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood:
+    name: Blood core (check, test, host build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blood toolchain
+        id: blood-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.blood
+          key: blood-0.0.28-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Blood 0.0.28
+        if: steps.blood-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.blood"
+          curl -fsSL -o /tmp/blood.tar.gz \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood"
+          test -x "$HOME/.blood/blood"
+
+      - name: Add Blood to PATH
+        run: echo "$HOME/.blood" >> "$GITHUB_PATH"
+
+      - name: Blood version
+        run: blood --version
+
+      - name: Check core
+        working-directory: core
+        run: blood check
+
+      - name: Test core
+        working-directory: core
+        run: blood test
+
+      - name: Build host library
+        working-directory: core
+        run: blood build k2ran_core --release --emit cdylib --emit-header build/k2ran_core.h -o build/libk2ran_core.so
+
+      - name: Show C ABI header
+        run: cat core/build/k2ran_core.h

@@ -1,0 +1,990 @@
+namespace k2ran
+
+// K2Ran simulation core.
+// Written in Blood and exposed through a small C ABI. The Flutter shell owns all memory:
+// it passes two caller-allocated buffers (i64 state + f32 state) into every call and reads
+// the rendered game straight out of them. No globals, no allocation per frame.
+// Layout constants here must match lib/core/core_layout.dart.
+
+pub const ABI_VERSION: u64 = 1
+
+pub const FLOATS_LEN: u64 = 48448
+pub const INTS_LEN: u64 = 4640
+
+// f32 buffer header indices
+const PF_X: u64 = 0
+const PF_Y: u64 = 1
+const PF_VX: u64 = 2
+const PF_VY: u64 = 3
+const PF_HP: u64 = 4
+const PF_MAX_HP: u64 = 5
+const PF_FACING: u64 = 6
+const PF_ON_GROUND: u64 = 7
+const PF_INVULN: u64 = 8
+const PF_FIRE_CD: u64 = 9
+const PF_COYOTE: u64 = 10
+const PF_JUMP_BUF: u64 = 11
+const PF_ROOM_W: u64 = 12
+const PF_ROOM_H: u64 = 13
+const PF_GATE_X: u64 = 14
+const PF_GATE_Y: u64 = 15
+const PF_GATE_W: u64 = 16
+const PF_GATE_H: u64 = 17
+const PF_TIME: u64 = 18
+const PF_AIM_X: u64 = 19
+const PF_AIM_Y: u64 = 20
+
+// f32 sections
+const F_HEADER: u64 = 64
+const F_PLATFORMS: u64 = 64
+const MAX_PLATFORMS: u64 = 64
+const F_ENEMIES: u64 = 320
+const MAX_ENEMIES: u64 = 4096
+const ENEMY_STRIDE: u64 = 8
+const MAX_ENEMIES_I: i64 = 4096
+const F_BULLETS: u64 = 33088
+const MAX_BULLETS: u64 = 2048
+const MAX_BULLETS_I: i64 = 2048
+const BULLET_STRIDE: u64 = 6
+const F_PARTICLES: u64 = 45376
+const MAX_PARTICLES: u64 = 512
+const MAX_PARTICLES_I: i64 = 512
+const PARTICLE_STRIDE: u64 = 6
+const PLATFORM_STRIDE: u64 = 4
+
+// i64 buffer header indices
+const PI_ROOM: u64 = 0
+const PI_SEED: u64 = 1
+const PI_RNG: u64 = 2
+const PI_TICK: u64 = 3
+const PI_ENEMIES: u64 = 4
+const PI_BULLETS: u64 = 5
+const PI_PARTICLES: u64 = 6
+const PI_PLATFORMS: u64 = 7
+const PI_GATE_OPEN: u64 = 8
+const PI_DEAD: u64 = 9
+const PI_KILLS: u64 = 10
+const PI_PREV_BTN: u64 = 11
+const PI_AIR_JUMPS: u64 = 12
+
+// i64 grid section
+const GRID_COLS: i64 = 32
+const GRID_ROWS: i64 = 16
+const GRID_CELLS: u64 = 512
+const PI_GRID_HEADS: u64 = 32
+const PI_GRID_NEXT: u64 = 544
+
+// Tuning
+const PLAYER_HALF_W: f32 = 16.0
+const PLAYER_HALF_H: f32 = 26.0
+const FLOOR_H: f32 = 40.0
+const GRAVITY: f32 = 2400.0
+const ENEMY_GRAVITY: f32 = 2200.0
+const MAX_FALL: f32 = 1600.0
+const MOVE_SPEED: f32 = 430.0
+const MOVE_ACCEL_GROUND: f32 = 5200.0
+const MOVE_ACCEL_AIR: f32 = 3400.0
+const JUMP_V: f32 = 950.0
+const DOUBLE_JUMP_V: f32 = 800.0
+const COYOTE_TIME: f32 = 0.10
+const JUMP_BUFFER: f32 = 0.12
+const JUMP_CUT_V: f32 = 300.0
+const FIRE_INTERVAL: f32 = 0.085
+const BULLET_SPEED: f32 = 1400.0
+const BULLET_LIFE: f32 = 0.9
+const BULLET_PIERCE: f32 = 4.0
+const BULLET_RADIUS: f32 = 6.0
+const MAX_HP: f32 = 100.0
+const INVULN_TIME: f32 = 0.7
+const HEAL_ON_ROOM: f32 = 25.0
+const CELL: f32 = 80.0
+const RNG_MOD: i64 = 2147483647
+const RNG_MUL: i64 = 48271
+const RNG_MOD_F: f32 = 2147483647.0
+const ZERO_F: f32 = 0.0
+const ONE_F: f32 = 1.0
+
+priv fn dist2(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let dx: f32 = ax - bx
+    let dy: f32 = ay - by
+    dx * dx + dy * dy
+}
+
+priv fn rng_next(mut ints: [i64]) -> i64 {
+    let s: i64 = ints[PI_RNG]
+    let n: i64 = (s * RNG_MUL) % RNG_MOD
+    let r: i64 = if n <= 0 { 1 } else { n }
+    ints[PI_RNG] = r
+    r
+}
+
+/// Random i64 in [lo, hi).
+priv fn rng_range(mut ints: [i64], lo: i64, hi: i64) -> i64 {
+    if hi <= lo { return lo }
+    let span: i64 = hi - lo
+    lo + rng_next(mut ints) % span
+}
+
+priv fn cell_index(x: f32, y: f32) -> i64 {
+    let cx: i64 = (x / CELL).to_i64()
+    let cy: i64 = (y / CELL).to_i64()
+    let ccx: i64 = if cx < 0 { 0 } else if cx >= GRID_COLS { GRID_COLS - 1 } else { cx }
+    let ccy: i64 = if cy < 0 { 0 } else if cy >= GRID_ROWS { GRID_ROWS - 1 } else { cy }
+    ccy * GRID_COLS + ccx
+}
+
+priv fn build_grid(mut ints: [i64], f: [f32]) {
+    let i: u64 = 0
+    while i < GRID_CELLS {
+        ints[PI_GRID_HEADS + i] = -1
+        i += 1
+    }
+    let n: i64 = ints[PI_ENEMIES]
+    let e: i64 = 0
+    while e < n {
+        let base: u64 = F_ENEMIES + e.to_u64() * ENEMY_STRIDE
+        if f[base + 4] > ZERO_F {
+            let c: i64 = cell_index(f[base], f[base + 1])
+            ints[PI_GRID_NEXT + e.to_u64()] = ints[PI_GRID_HEADS + c.to_u64()]
+            ints[PI_GRID_HEADS + c.to_u64()] = e
+        }
+        e += 1
+    }
+}
+
+priv fn spawn_particle(mut ints: [i64], mut f: [f32], x: f32, y: f32, vx: f32, vy: f32, life: f32) {
+    let n: i64 = ints[PI_PARTICLES]
+    if n >= MAX_PARTICLES_I { return }
+    let b: u64 = F_PARTICLES + n.to_u64() * PARTICLE_STRIDE
+    f[b] = x
+    f[b + 1] = y
+    f[b + 2] = vx
+    f[b + 3] = vy
+    f[b + 4] = life
+    f[b + 5] = life
+    ints[PI_PARTICLES] = n + 1
+}
+
+priv fn spawn_enemy_particles(mut ints: [i64], mut f: [f32], x: f32, y: f32, radius: f32) {
+    let i: i64 = 0
+    while i < 2 {
+        let a: f32 = (rng_range(mut ints, 0, 628).to_f32() / 100.0)
+        let sp: f32 = 80.0 + rng_range(mut ints, 0, 140).to_f32()
+        // Cheap direction from the angle: sin/cos approximations are not needed for placeholder particles.
+        let dx: f32 = (a - 3.14) * 0.6
+        let dy: f32 = 1.0 - (a - 3.14) * 0.4
+        spawn_particle(mut ints, mut f, x, y, dx * sp, dy * sp, 0.35 + radius * 0.005)
+        i += 1
+    }
+}
+
+priv fn generate_room(mut ints: [i64], mut f: [f32], room: i64, w: f32, h: f32) {
+    let floor_y: f32 = h - FLOOR_H
+    let room_w: f32 = w
+    let room_h: f32 = h
+
+    ints[PI_ROOM] = room
+    ints[PI_TICK] = 0
+    ints[PI_ENEMIES] = 0
+    ints[PI_BULLETS] = 0
+    ints[PI_PARTICLES] = 0
+    ints[PI_PLATFORMS] = 0
+    ints[PI_GATE_OPEN] = 0
+    ints[PI_DEAD] = 0
+    ints[PI_PREV_BTN] = 0
+    ints[PI_AIR_JUMPS] = 1
+
+    // Deterministic per (run seed, room index) RNG stream.
+    let s0: i64 = ints[PI_SEED] % RNG_MOD
+    let s1: i64 = if s0 < 0 { -s0 } else { s0 }
+    let s2: i64 = (s1 + ((room % 100000) * 7919) + 17) % RNG_MOD
+    ints[PI_RNG] = if s2 == 0 { 12345 } else { s2 }
+
+    // Player reset (health is carried by the caller).
+    f[PF_ROOM_W] = room_w
+    f[PF_ROOM_H] = room_h
+    f[PF_X] = 140.0
+    f[PF_Y] = floor_y - PLAYER_HALF_H
+    f[PF_VX] = ZERO_F
+    f[PF_VY] = ZERO_F
+    f[PF_MAX_HP] = MAX_HP
+    f[PF_FACING] = ONE_F
+    f[PF_ON_GROUND] = ONE_F
+    f[PF_INVULN] = ZERO_F
+    f[PF_FIRE_CD] = ZERO_F
+    f[PF_COYOTE] = ZERO_F
+    f[PF_JUMP_BUF] = ZERO_F
+    f[PF_AIM_X] = ONE_F
+    f[PF_AIM_Y] = ZERO_F
+
+    // Exit gate on the floor at the far right.
+    let gate_w: f32 = 72.0
+    let gate_h: f32 = 140.0
+    f[PF_GATE_W] = gate_w
+    f[PF_GATE_H] = gate_h
+    f[PF_GATE_X] = room_w - 150.0
+    f[PF_GATE_Y] = floor_y - gate_h
+
+    // Procedural platforms: three tiers, 1-2 platforms per tier in separate bands.
+    let plat_count: u64 = 0
+    let row: i64 = 0
+    while row < 3 {
+        let ti: f32 = (row + 1).to_f32() * 150.0
+        let tier_y: f32 = floor_y - ti
+        let n: i64 = 1 + rng_range(mut ints, 0, 2)
+        let band: f32 = (room_w - 260.0) / n.to_f32()
+        let band_i: i64 = (band - 180.0).to_i64()
+        let usable: i64 = if band_i < 1 { 1 } else { band_i }
+        let k: i64 = 0
+        while k < n && plat_count < MAX_PLATFORMS {
+            let offset: f32 = rng_range(mut ints, 0, usable).to_f32()
+            let px0: f32 = 130.0 + k.to_f32() * band + offset
+            let pw: f32 = 130.0 + rng_range(mut ints, 0, 90).to_f32()
+            let max_x: f32 = room_w - 90.0
+            let fx: f32 = if px0 + pw > max_x { max_x - pw } else { px0 }
+            let pb: u64 = F_PLATFORMS + plat_count * PLATFORM_STRIDE
+            f[pb] = if fx < 40.0 { 40.0 } else { fx }
+            f[pb + 1] = tier_y
+            f[pb + 2] = pw
+            f[pb + 3] = 18.0
+            plat_count += 1
+            k += 1
+        }
+        row += 1
+    }
+    ints[PI_PLATFORMS] = plat_count.to_i64()
+
+    // Enemies: all alive at once. Count grows with room depth, capped at 2400.
+    let count: i64 = 60 + room * 45
+    let enemy_count: i64 = if count > 2400 { 2400 } else if count < 10 { 10 } else { count }
+    let w_i: i64 = (room_w - 100.0).to_i64()
+    let floor_i: i64 = floor_y.to_i64()
+    let plat_i: i64 = ints[PI_PLATFORMS]
+    let e: i64 = 0
+    while e < enemy_count {
+        let r: i64 = rng_range(mut ints, 0, 100)
+        let kind_i: i64 = if room >= 2 && r < 6 { 2 } else if r < 46 { 1 } else { 0 }
+        let radius: f32 = if kind_i == 2 { 28.0 } else if kind_i == 1 { 12.0 } else { 13.0 }
+        let hp_raw: i64 = if kind_i == 2 { 6 + room / 5 } else if kind_i == 1 { 1 + room / 25 } else { 1 + room / 15 }
+        let hp_cap: i64 = if kind_i == 2 { 28 } else if kind_i == 1 { 2 } else { 3 }
+        let hp_i: i64 = if hp_raw > hp_cap { hp_cap } else { hp_raw }
+
+        let ex: f32 = 200.0
+        let ey: f32 = floor_y - radius
+        let px: f32 = 200.0
+        let py: f32 = floor_y - radius
+        let tries: i64 = 0
+        while tries < 4 {
+            let tx: f32 = 0.0
+            let ty: f32 = 0.0
+            if kind_i == 1 {
+                tx = rng_range(mut ints, 50, w_i).to_f32()
+                ty = rng_range(mut ints, 60, floor_i - 90).to_f32()
+            } else {
+                let pick: i64 = rng_range(mut ints, 0, plat_i + 1)
+                let use_floor: bool = pick == 0
+                if pick > 0 && kind_i == 2 {
+                    if f[F_PLATFORMS + (pick - 1).to_u64() * PLATFORM_STRIDE + 2] < 120.0 {
+                        use_floor = true
+                    }
+                }
+                if use_floor {
+                    tx = rng_range(mut ints, 200, w_i).to_f32()
+                    ty = floor_y - radius
+                } else {
+                    let pb: u64 = F_PLATFORMS + (pick - 1).to_u64() * PLATFORM_STRIDE
+                    let plx: f32 = f[pb]
+                    let ply: f32 = f[pb + 1]
+                    let plw: f32 = f[pb + 2]
+                    let span_i: i64 = (plw - 24.0).to_i64()
+                    let safe_span: i64 = if span_i < 2 { 2 } else { span_i }
+                    tx = plx + 12.0 + rng_range(mut ints, 0, safe_span).to_f32()
+                    ty = ply - radius
+                }
+            }
+            if tx < 40.0 { tx = 40.0 }
+            if tx > room_w - 40.0 { tx = room_w - 40.0 }
+            if ty < 40.0 { ty = 40.0 }
+            if ty > floor_y - radius { ty = floor_y - radius }
+            px = tx
+            py = ty
+            if dist2(px, py, 140.0, floor_y - 90.0) > 260.0 * 260.0 {
+                ex = px
+                ey = py
+                break
+            }
+            tries += 1
+        }
+        if tries >= 4 {
+            ex = 240.0 + (e * 53 % (w_i - 240)).to_f32()
+            ey = if kind_i == 1 { 120.0 + (e * 29 % 260).to_f32() } else { floor_y - radius }
+        }
+        let eb: u64 = F_ENEMIES + e.to_u64() * ENEMY_STRIDE
+        f[eb] = ex
+        f[eb + 1] = ey
+        f[eb + 2] = ZERO_F
+        f[eb + 3] = ZERO_F
+        f[eb + 4] = hp_i.to_f32()
+        f[eb + 5] = kind_i.to_f32()
+        f[eb + 6] = radius
+        f[eb + 7] = ZERO_F
+        e += 1
+    }
+    ints[PI_ENEMIES] = enemy_count
+}
+
+priv fn simulate(
+    mut ints: [i64],
+    mut f: [f32],
+    move_x: f32,
+    aim_x: f32,
+    aim_y: f32,
+    buttons: i64,
+    dt_in: f32,
+) {
+    let dt: f32 = if dt_in > 0.033 { 0.033 } else if dt_in < 0.0001 { 0.0001 } else { dt_in }
+
+    if ints[PI_DEAD] != 0 {
+        return
+    }
+
+    let room_w: f32 = f[PF_ROOM_W]
+    let room_h: f32 = f[PF_ROOM_H]
+    let floor_y: f32 = room_h - FLOOR_H
+    let room: i64 = ints[PI_ROOM]
+
+    // Local copies of the player state.
+    let px: f32 = f[PF_X]
+    let py: f32 = f[PF_Y]
+    let pvx: f32 = f[PF_VX]
+    let pvy: f32 = f[PF_VY]
+    let hp: f32 = f[PF_HP]
+    let facing: f32 = f[PF_FACING]
+    let on_ground: f32 = f[PF_ON_GROUND]
+    let invuln: f32 = f[PF_INVULN]
+    let fire_cd: f32 = f[PF_FIRE_CD]
+    let coyote: f32 = f[PF_COYOTE]
+    let jump_buf: f32 = f[PF_JUMP_BUF]
+    let time: f32 = f[PF_TIME]
+
+    // Mutable working locals.
+    let npx: f32 = px
+    let npy: f32 = py
+    let npvx: f32 = pvx
+    let npvy: f32 = pvy
+    let nhp: f32 = hp
+    let nfacing: f32 = facing
+    let non_ground: f32 = on_ground
+    let ninvuln: f32 = invuln
+    let nfire_cd: f32 = fire_cd
+    let ncoyote: f32 = coyote
+    let njump_buf: f32 = jump_buf
+    let ntime: f32 = time + dt
+    let naim_x: f32 = aim_x
+    let naim_y: f32 = aim_y
+
+    ninvuln -= dt
+    if ninvuln < ZERO_F { ninvuln = ZERO_F }
+    nfire_cd -= dt
+    if nfire_cd < ZERO_F { nfire_cd = ZERO_F }
+
+    let prev_btn: i64 = ints[PI_PREV_BTN]
+    let jump_held: bool = (buttons & 1) != 0
+    let fire_held: bool = (buttons & 2) != 0
+    let jump_pressed: bool = jump_held && (prev_btn & 1) == 0
+
+    if jump_pressed { njump_buf = JUMP_BUFFER }
+    if non_ground > 0.5 { ncoyote = COYOTE_TIME } else { ncoyote -= dt; if ncoyote < ZERO_F { ncoyote = ZERO_F } }
+    if njump_buf > ZERO_F {
+        if non_ground > 0.5 || ncoyote > ZERO_F {
+            npvy = -JUMP_V
+            non_ground = ZERO_F
+            ncoyote = ZERO_F
+            njump_buf = ZERO_F
+        } else if ints[PI_AIR_JUMPS] > 0 {
+            npvy = -DOUBLE_JUMP_V
+            ints[PI_AIR_JUMPS] = ints[PI_AIR_JUMPS] - 1
+            njump_buf = ZERO_F
+            ncoyote = ZERO_F
+        }
+    }
+    if njump_buf > ZERO_F { njump_buf -= dt; if njump_buf < ZERO_F { njump_buf = ZERO_F } }
+    if !jump_held && npvy < -JUMP_CUT_V { npvy = -JUMP_CUT_V }
+
+    // Horizontal movement with snappy acceleration.
+    let mx: f32 = if move_x > ONE_F { ONE_F } else if move_x < -ONE_F { -ONE_F } else { move_x }
+    if mx > 0.15 { nfacing = ONE_F } else if mx < -0.15 { nfacing = -ONE_F }
+    let target_vx: f32 = mx * MOVE_SPEED
+    let accel: f32 = if non_ground > 0.5 { MOVE_ACCEL_GROUND } else { MOVE_ACCEL_AIR }
+    if npvx < target_vx {
+        npvx += accel * dt
+        if npvx > target_vx { npvx = target_vx }
+    } else if npvx > target_vx {
+        npvx -= accel * dt
+        if npvx < target_vx { npvx = target_vx }
+    }
+
+    npvy += GRAVITY * dt
+    if npvy > MAX_FALL { npvy = MAX_FALL }
+
+    npx += npvx * dt
+    if npx < PLAYER_HALF_W { npx = PLAYER_HALF_W; npvx = ZERO_F }
+    if npx > room_w - PLAYER_HALF_W { npx = room_w - PLAYER_HALF_W; npvx = ZERO_F }
+
+    let prev_bottom: f32 = npy + PLAYER_HALF_H
+    npy += npvy * dt
+    non_ground = ZERO_F
+    if npvy >= ZERO_F {
+        if npy + PLAYER_HALF_H > floor_y {
+            npy = floor_y - PLAYER_HALF_H
+            npvy = ZERO_F
+            non_ground = ONE_F
+            ints[PI_AIR_JUMPS] = 1
+        }
+        let plat_n: u64 = ints[PI_PLATFORMS].to_u64()
+        let pi: u64 = 0
+        while pi < plat_n {
+            let pb: u64 = F_PLATFORMS + pi * PLATFORM_STRIDE
+            let plx: f32 = f[pb]
+            let ply: f32 = f[pb + 1]
+            let plw: f32 = f[pb + 2]
+            if npx + PLAYER_HALF_W > plx + 4.0 && npx - PLAYER_HALF_W < plx + plw - 4.0 {
+                if prev_bottom <= ply + 8.0 && npy + PLAYER_HALF_H >= ply && npy < ply {
+                    npy = ply - PLAYER_HALF_H
+                    npvy = ZERO_F
+                    non_ground = ONE_F
+                    ints[PI_AIR_JUMPS] = 1
+                }
+            }
+            pi += 1
+        }
+    }
+    if npy - PLAYER_HALF_H < ZERO_F {
+        npy = PLAYER_HALF_H
+        if npvy < ZERO_F { npvy = ZERO_F }
+    }
+
+    // Aiming: aim stick vector when given, otherwise auto-aim at the nearest enemy while firing.
+    let aim_len2: f32 = aim_x * aim_x + aim_y * aim_y
+    let use_stick: bool = aim_len2 > 0.04
+    let found_target: bool = false
+    let tx: f32 = ZERO_F
+    let ty: f32 = ZERO_F
+    let tlen: f32 = ONE_F
+    if !use_stick && fire_held {
+        let best_d2: f32 = 1400.0 * 1400.0
+        let target_n: i64 = ints[PI_ENEMIES]
+        let target_i: i64 = 0
+        while target_i < target_n {
+            let tb: u64 = F_ENEMIES + target_i.to_u64() * ENEMY_STRIDE
+            if f[tb + 4] > ZERO_F {
+                let td2: f32 = dist2(npx, npy, f[tb], f[tb + 1])
+                if td2 < best_d2 {
+                    best_d2 = td2
+                    found_target = true
+                    tx = f[tb] - npx
+                    ty = f[tb + 1] - (npy - 8.0)
+                }
+            }
+            target_i += 1
+        }
+        if found_target {
+            tlen = std.f32.sqrt(tx * tx + ty * ty) + 0.001
+        }
+    }
+    let dir_x: f32 = if use_stick { aim_x / std.f32.sqrt(aim_len2) } else if found_target { tx / tlen } else { nfacing }
+    let dir_y: f32 = if use_stick { aim_y / std.f32.sqrt(aim_len2) } else if found_target { ty / tlen } else { ZERO_F }
+    naim_x = dir_x
+    naim_y = dir_y
+
+    if fire_held && nfire_cd <= ZERO_F && ints[PI_BULLETS] < MAX_BULLETS_I {
+        let bn: i64 = ints[PI_BULLETS]
+        let bb: u64 = F_BULLETS + bn.to_u64() * BULLET_STRIDE
+        f[bb] = npx + dir_x * 30.0
+        f[bb + 1] = npy - 8.0 + dir_y * 30.0
+        f[bb + 2] = dir_x * BULLET_SPEED
+        f[bb + 3] = dir_y * BULLET_SPEED
+        f[bb + 4] = BULLET_LIFE
+        f[bb + 5] = BULLET_PIERCE
+        ints[PI_BULLETS] = bn + 1
+        nfire_cd = FIRE_INTERVAL
+    }
+
+    // Spatial grid for bullet hits and enemy separation.
+    build_grid(mut ints, f)
+
+    // Bullets.
+    let bullet_n: i64 = ints[PI_BULLETS]
+    let bi: i64 = 0
+    while bi < bullet_n {
+        let bb: u64 = F_BULLETS + bi.to_u64() * BULLET_STRIDE
+        let bvx: f32 = f[bb + 2]
+        let bvy: f32 = f[bb + 3]
+        let bx: f32 = f[bb] + bvx * dt
+        let by: f32 = f[bb + 1] + bvy * dt
+        let blife: f32 = f[bb + 4] - dt
+        let pierce: f32 = f[bb + 5]
+        f[bb] = bx
+        f[bb + 1] = by
+        f[bb + 4] = blife
+
+        let alive: bool = true
+        let pierce_left: f32 = pierce
+        if blife <= ZERO_F || bx < ZERO_F || bx > room_w || by < ZERO_F || by > room_h {
+            alive = false
+        }
+        if alive {
+            let bcx: i64 = (bx / CELL).to_i64()
+            let bcy: i64 = (by / CELL).to_i64()
+            let oy: i64 = -1
+            while oy <= 1 && alive {
+                let oyy: i64 = bcy + oy
+                if oyy >= 0 && oyy < GRID_ROWS {
+                    let ox: i64 = -1
+                    while ox <= 1 && alive {
+                        let oxx: i64 = bcx + ox
+                        if oxx >= 0 && oxx < GRID_COLS {
+                            let c: i64 = oyy * GRID_COLS + oxx
+                            let e: i64 = ints[PI_GRID_HEADS + c.to_u64()]
+                            while e >= 0 && alive {
+                                let eb: u64 = F_ENEMIES + e.to_u64() * ENEMY_STRIDE
+                                if f[eb + 4] > ZERO_F {
+                                    let rr: f32 = f[eb + 6] + BULLET_RADIUS
+                                    if dist2(bx, by, f[eb], f[eb + 1]) <= rr * rr {
+                                        f[eb + 4] = f[eb + 4] - ONE_F
+                                        f[eb + 7] = 0.12
+                                        f[eb + 2] = f[eb + 2] + bvx * 0.06
+                                        f[eb + 3] = f[eb + 3] - 30.0
+                                        pierce_left -= ONE_F
+                                        if pierce_left <= ZERO_F { alive = false }
+                                    }
+                                }
+                                e = ints[PI_GRID_NEXT + e.to_u64()]
+                            }
+                        }
+                        ox += 1
+                    }
+                }
+                oy += 1
+            }
+        }
+        f[bb + 5] = pierce_left
+        if !alive {
+            let last: i64 = bullet_n - 1
+            if bi != last {
+                let lb: u64 = F_BULLETS + last.to_u64() * BULLET_STRIDE
+                let c0: f32 = f[lb]
+                let c1: f32 = f[lb + 1]
+                let c2: f32 = f[lb + 2]
+                let c3: f32 = f[lb + 3]
+                let c4: f32 = f[lb + 4]
+                let c5: f32 = f[lb + 5]
+                f[bb] = c0
+                f[bb + 1] = c1
+                f[bb + 2] = c2
+                f[bb + 3] = c3
+                f[bb + 4] = c4
+                f[bb + 5] = c5
+            }
+            bullet_n -= 1
+        } else {
+            bi += 1
+        }
+    }
+    ints[PI_BULLETS] = bullet_n
+
+    // Enemies: AI, movement, separation and contact damage.
+    let tick: i64 = ints[PI_TICK] + 1
+    ints[PI_TICK] = tick
+    let rcap: i64 = if room > 40 { 40 } else { room }
+    let boost: f32 = rcap.to_f32() * 3.0
+    let enemy_n: i64 = ints[PI_ENEMIES]
+    let ei: i64 = 0
+    while ei < enemy_n {
+        // Separation from a few neighbors in the same spatial hash cell.
+        let eb0: u64 = F_ENEMIES + ei.to_u64() * ENEMY_STRIDE
+        if f[eb0 + 4] > ZERO_F {
+            let sx: f32 = f[eb0]
+            let sy: f32 = f[eb0 + 1]
+            let sr: f32 = f[eb0 + 6]
+            let sc: i64 = cell_index(sx, sy)
+            let j: i64 = ints[PI_GRID_HEADS + sc.to_u64()]
+            let seen: i64 = 0
+            while j >= 0 && seen < 6 {
+                if j != ei {
+                    let jb: u64 = F_ENEMIES + j.to_u64() * ENEMY_STRIDE
+                    if f[jb + 4] > ZERO_F {
+                        let ddx: f32 = sx - f[jb]
+                        let ddy: f32 = sy - f[jb + 1]
+                        let min_d: f32 = (sr + f[jb + 6]) * 0.85
+                        let d2: f32 = ddx * ddx + ddy * ddy
+                        if d2 < min_d * min_d {
+                            let dist: f32 = std.f32.sqrt(d2) + 0.001
+                            let push: f32 = (min_d - dist) * 0.35
+                            f[eb0] = f[eb0] + ddx / dist * push
+                            f[eb0 + 1] = f[eb0 + 1] + ddy / dist * push
+                        }
+                    }
+                }
+                j = ints[PI_GRID_NEXT + j.to_u64()]
+                seen += 1
+            }
+        }
+
+        let eb: u64 = F_ENEMIES + ei.to_u64() * ENEMY_STRIDE
+        if f[eb + 4] > ZERO_F {
+            let ex: f32 = f[eb]
+            let ey: f32 = f[eb + 1]
+            let evx: f32 = f[eb + 2]
+            let evy: f32 = f[eb + 3]
+            let kind: f32 = f[eb + 5]
+            let er: f32 = f[eb + 6]
+
+            let nx: f32 = ex
+            let ny: f32 = ey
+            let nvx: f32 = evx
+            let nvy: f32 = evy
+
+            if kind > 0.5 && kind < 1.5 {
+                // Flyer: seeks the player in open air.
+                let speed: f32 = 110.0 + boost
+                let dx: f32 = npx - nx
+                let dy: f32 = (npy - 10.0) - ny
+                let dl: f32 = std.f32.sqrt(dx * dx + dy * dy) + 0.001
+                let want_vx: f32 = dx / dl * speed
+                let want_vy: f32 = dy / dl * speed
+                let eacc: f32 = 700.0 * dt
+                if nvx < want_vx { nvx += eacc; if nvx > want_vx { nvx = want_vx } } else if nvx > want_vx { nvx -= eacc; if nvx < want_vx { nvx = want_vx } }
+                if nvy < want_vy { nvy += eacc; if nvy > want_vy { nvy = want_vy } } else if nvy > want_vy { nvy -= eacc; if nvy < want_vy { nvy = want_vy } }
+                nx += nvx * dt
+                ny += nvy * dt
+                if nx < er { nx = er; nvx = ZERO_F }
+                if nx > room_w - er { nx = room_w - er; nvx = ZERO_F }
+                if ny < er { ny = er; nvy = ZERO_F }
+                if ny > floor_y - er { ny = floor_y - er; nvy = ZERO_F }
+            } else {
+                // Walker (crawler or brute): chases on the ground, hops toward platforms.
+                let brute: bool = kind > 1.5
+                let speed: f32 = if brute { 55.0 + boost * 0.6 } else { 90.0 + boost }
+                let eacc: f32 = if brute { 480.0 } else { 900.0 }
+                let want_vx: f32 = if npx > nx + 8.0 { speed } else if npx < nx - 8.0 { -speed } else { ZERO_F }
+                let acc_step: f32 = eacc * dt
+                if nvx < want_vx { nvx += acc_step; if nvx > want_vx { nvx = want_vx } } else if nvx > want_vx { nvx -= acc_step; if nvx < want_vx { nvx = want_vx } }
+
+                let eg: f32 = 900.0
+                let on_g: f32 = if ny + er >= floor_y - 1.0 { ONE_F } else { ZERO_F }
+                let dy_check: f32 = npy - ny
+                if on_g > 0.5 && dy_check < -50.0 {
+                    let period: i64 = if brute { 45 } else { 80 }
+                    if (tick + ei) % period == 0 {
+                        nvy = if brute { -640.0 } else { -720.0 }
+                    }
+                }
+
+                nvy += ENEMY_GRAVITY * dt
+                if nvy > MAX_FALL { nvy = MAX_FALL }
+                nx += nvx * dt
+                if nx < er { nx = er; nvx = ZERO_F }
+                if nx > room_w - er { nx = room_w - er; nvx = ZERO_F }
+                let eprev_bottom: f32 = ny + er
+                ny += nvy * dt
+                if nvy >= ZERO_F {
+                    if ny + er > floor_y {
+                        ny = floor_y - er
+                        nvy = ZERO_F
+                    }
+                    let plat_n: u64 = ints[PI_PLATFORMS].to_u64()
+                    let pi: u64 = 0
+                    while pi < plat_n {
+                        let pb: u64 = F_PLATFORMS + pi * PLATFORM_STRIDE
+                        let plx: f32 = f[pb]
+                        let ply: f32 = f[pb + 1]
+                        let plw: f32 = f[pb + 2]
+                        if nx + er > plx + 2.0 && nx - er < plx + plw - 2.0 {
+                            if eprev_bottom <= ply + 6.0 && ny + er >= ply && ny < ply {
+                                ny = ply - er
+                                nvy = ZERO_F
+                            }
+                        }
+                        pi += 1
+                    }
+                }
+                if ny < er { ny = er; if nvy < ZERO_F { nvy = ZERO_F } }
+            }
+
+            f[eb] = nx
+            f[eb + 1] = ny
+            f[eb + 2] = nvx
+            f[eb + 3] = nvy
+
+            // Contact damage with brief invulnerability.
+            if ninvuln <= ZERO_F {
+                let touch_r: f32 = er + 22.0
+                if dist2(npx, npy, nx, ny) <= touch_r * touch_r {
+                    let dmg: f32 = if kind > 1.5 { 14.0 } else { 7.0 }
+                    nhp -= dmg
+                    ninvuln = INVULN_TIME
+                    let kdir: f32 = if npx < nx { -ONE_F } else { ONE_F }
+                    npvx = npvx + kdir * 320.0
+                    npvy = -280.0
+                    non_ground = ZERO_F
+                }
+            }
+        }
+        ei += 1
+    }
+
+    // Remove dead enemies, count kills, spawn death particles.
+    let en: i64 = ints[PI_ENEMIES]
+    let ci: i64 = 0
+    while ci < en {
+        let cb: u64 = F_ENEMIES + ci.to_u64() * ENEMY_STRIDE
+        if f[cb + 4] <= ZERO_F {
+            let cx: f32 = f[cb]
+            let cy: f32 = f[cb + 1]
+            let cr: f32 = f[cb + 6]
+            ints[PI_KILLS] = ints[PI_KILLS] + 1
+            spawn_enemy_particles(mut ints, mut f, cx, cy, cr)
+            let last: i64 = en - 1
+            if ci != last {
+                let lb: u64 = F_ENEMIES + last.to_u64() * ENEMY_STRIDE
+                let c0: f32 = f[lb]
+                let c1: f32 = f[lb + 1]
+                let c2: f32 = f[lb + 2]
+                let c3: f32 = f[lb + 3]
+                let c4: f32 = f[lb + 4]
+                let c5: f32 = f[lb + 5]
+                let c6: f32 = f[lb + 6]
+                let c7: f32 = f[lb + 7]
+                f[cb] = c0
+                f[cb + 1] = c1
+                f[cb + 2] = c2
+                f[cb + 3] = c3
+                f[cb + 4] = c4
+                f[cb + 5] = c5
+                f[cb + 6] = c6
+                f[cb + 7] = c7
+            }
+            en -= 1
+        } else {
+            ci += 1
+        }
+    }
+    ints[PI_ENEMIES] = en
+
+    // Particles.
+    let pn: i64 = ints[PI_PARTICLES]
+    let pi: i64 = 0
+    while pi < pn {
+        let pb: u64 = F_PARTICLES + pi.to_u64() * PARTICLE_STRIDE
+        let pvx: f32 = f[pb + 2]
+        let pvy: f32 = f[pb + 3] + 520.0 * dt
+        let pl: f32 = f[pb + 4] - dt
+        f[pb] = f[pb] + pvx * dt
+        f[pb + 1] = f[pb + 1] + f[pb + 3] * dt
+        f[pb + 3] = pvy
+        f[pb + 4] = pl
+        if pl <= ZERO_F {
+            let last: i64 = pn - 1
+            if pi != last {
+                let lb: u64 = F_PARTICLES + last.to_u64() * PARTICLE_STRIDE
+                let c0: f32 = f[lb]
+                let c1: f32 = f[lb + 1]
+                let c2: f32 = f[lb + 2]
+                let c3: f32 = f[lb + 3]
+                let c4: f32 = f[lb + 4]
+                let c5: f32 = f[lb + 5]
+                f[pb] = c0
+                f[pb + 1] = c1
+                f[pb + 2] = c2
+                f[pb + 3] = c3
+                f[pb + 4] = c4
+                f[pb + 5] = c5
+            }
+            pn -= 1
+        } else {
+            pi += 1
+        }
+    }
+    ints[PI_PARTICLES] = pn
+
+    // Clearing the room opens the gate.
+    if en == 0 && ints[PI_GATE_OPEN] == 0 {
+        ints[PI_GATE_OPEN] = 1
+    }
+
+    // Write player state back.
+    if nhp <= ZERO_F {
+        nhp = ZERO_F
+        ints[PI_DEAD] = 1
+    }
+    f[PF_X] = npx
+    f[PF_Y] = npy
+    f[PF_VX] = npvx
+    f[PF_VY] = npvy
+    f[PF_HP] = nhp
+    f[PF_FACING] = nfacing
+    f[PF_ON_GROUND] = non_ground
+    f[PF_INVULN] = ninvuln
+    f[PF_FIRE_CD] = nfire_cd
+    f[PF_COYOTE] = ncoyote
+    f[PF_JUMP_BUF] = njump_buf
+    f[PF_TIME] = ntime
+    f[PF_AIM_X] = naim_x
+    f[PF_AIM_Y] = naim_y
+    ints[PI_PREV_BTN] = buttons
+
+    // Entering an open gate unlocks the next procedural room.
+    if ints[PI_DEAD] == 0 && ints[PI_GATE_OPEN] != 0 {
+        let gx: f32 = f[PF_GATE_X]
+        let gy: f32 = f[PF_GATE_Y]
+        let gw: f32 = f[PF_GATE_W]
+        let gh: f32 = f[PF_GATE_H]
+        if npx + PLAYER_HALF_W > gx && npx - PLAYER_HALF_W < gx + gw && npy + PLAYER_HALF_H > gy && npy - PLAYER_HALF_H < gy + gh {
+            let next_room: i64 = room + 1
+            let healed: f32 = nhp + HEAL_ON_ROOM
+            let next_hp: f32 = if healed > MAX_HP { MAX_HP } else { healed }
+            generate_room(mut ints, mut f, next_room, room_w, room_h)
+            f[PF_HP] = next_hp
+        }
+    }
+}
+
+/// X direction toward the nearest live enemy, falling back to facing.
+@export("k2ran_version")
+pub fn version() -> u64 { ABI_VERSION }
+
+@export("k2ran_init")
+pub fn init(mut ints: [i64], mut floats: [f32], seed: i64, room_index: i64, width: f32, height: f32) -> i64 {
+    if ints.len() < INTS_LEN || floats.len() < FLOATS_LEN {
+        return -1
+    }
+    let room: i64 = if room_index < 0 { 0 } else { room_index }
+    let w: f32 = if width < 960.0 { 960.0 } else if width > 2200.0 { 2200.0 } else { width }
+    let h: f32 = if height < 480.0 { 480.0 } else if height > 1200.0 { 1200.0 } else { height }
+    ints[PI_SEED] = seed
+    ints[PI_KILLS] = 0
+    ints[PI_TICK] = 0
+    ints[PI_PREV_BTN] = 0
+    ints[PI_DEAD] = 0
+    floats[PF_HP] = MAX_HP
+    floats[PF_MAX_HP] = MAX_HP
+    floats[PF_TIME] = ZERO_F
+    generate_room(mut ints, mut floats, room, w, h)
+    floats[PF_HP] = MAX_HP
+    0
+}
+
+@export("k2ran_step")
+pub fn step(mut ints: [i64], mut floats: [f32], move_x: f32, aim_x: f32, aim_y: f32, buttons: i64, dt: f32) -> i64 {
+    if ints.len() < INTS_LEN || floats.len() < FLOATS_LEN {
+        return -1
+    }
+    simulate(mut ints, mut floats, move_x, aim_x, aim_y, buttons, dt)
+    0
+}
+
+test "init generates a deterministic room" {
+    let ints_a: [i64; 4640] = [0; 4640]
+    let floats_a: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints_a, mut floats_a, 42, 0, 1280.0, 720.0) == 0
+    assert ints_a[4] > 20
+    assert ints_a[7] >= 3
+    assert ints_a[8] == 0
+    assert floats_a[4] == 100.0
+
+    let ints_b: [i64; 4640] = [0; 4640]
+    let floats_b: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints_b, mut floats_b, 42, 0, 1280.0, 720.0) == 0
+    assert ints_a[4] == ints_b[4]
+    assert ints_a[7] == ints_b[7]
+    assert floats_a[320] == floats_b[320]
+    assert floats_a[321] == floats_b[321]
+}
+
+test "firing kills enemies and clears a small room" {
+    let ints: [i64; 4640] = [0; 4640]
+    let floats: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints, mut floats, 7, 0, 1280.0, 720.0) == 0
+    // Keep only a few enemies close by so the test is fast and deterministic.
+    ints[4] = 2
+    floats[320] = 600.0
+    floats[321] = 600.0
+    floats[324] = 1.0
+    floats[326] = 13.0
+    floats[328] = 620.0
+    floats[329] = 600.0
+    floats[332] = 1.0
+    floats[334] = 13.0
+    let i: i64 = 0
+    while i < 120 && ints[4] > 0 {
+        step(mut ints, mut floats, 0.0, 0.0, 0.0, 2, 0.016666) // fire + auto-aim
+        i += 1
+    }
+    assert ints[4] == 0
+    assert ints[8] == 1
+    let j: i64 = 0
+    while j < 5 {
+        step(mut ints, mut floats, 0.0, 0.0, 0.0, 0, 0.016666)
+        j += 1
+    }
+    assert ints[8] == 1
+}
+
+test "entering the open gate unlocks the next room" {
+    let ints: [i64; 4640] = [0; 4640]
+    let floats: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints, mut floats, 99, 0, 1280.0, 720.0) == 0
+    ints[4] = 0
+    let i: i64 = 0
+    while i < 4 {
+        step(mut ints, mut floats, 0.0, 0.0, 0.0, 0, 0.016666)
+        i += 1
+    }
+    assert ints[8] == 1
+    let gx: f32 = floats[14]
+    let gy: f32 = floats[15]
+    floats[0] = gx + 20.0
+    floats[1] = gy + 100.0
+    step(mut ints, mut floats, 0.0, 0.0, 0.0, 0, 0.016666)
+    assert ints[0] == 1
+    assert ints[4] > 0
+    assert floats[4] > 0.0
+}
+
+test "death is permanent until a new run is initialized" {
+    let ints: [i64; 4640] = [0; 4640]
+    let floats: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints, mut floats, 5, 0, 1280.0, 720.0) == 0
+    floats[4] = 1.0
+    floats[320] = floats[0] + 10.0
+    floats[321] = floats[1]
+    floats[324] = 1.0
+    floats[326] = 13.0
+    ints[4] = 1
+    let i: i64 = 0
+    while i < 30 && ints[9] == 0 {
+        step(mut ints, mut floats, 0.0, 0.0, 0.0, 0, 0.016666)
+        i += 1
+    }
+    assert ints[9] == 1
+    assert floats[4] == 0.0
+    assert init(mut ints, mut floats, 6, 0, 1280.0, 720.0) == 0
+    assert ints[9] == 0
+    assert floats[4] == 100.0
+}
+
+test "deep room handles thousands of enemies" {
+    let ints: [i64; 4640] = [0; 4640]
+    let floats: [f32; 48448] = [0.0; 48448]
+    assert init(mut ints, mut floats, 1234, 60, 1600.0, 720.0) == 0
+    assert ints[4] == 2400
+    let i: i64 = 0
+    while i < 90 {
+        step(mut ints, mut floats, 1.0, 0.0, 0.0, 2, 0.016666)
+        i += 1
+    }
+    assert ints[4] <= 2400
+    assert ints[5] < 2048
+    assert floats[4] > 0.0 || ints[9] == 1
+}
