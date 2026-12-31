@@ -2,7 +2,7 @@
 
 K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are procedurally generated, clearing a room opens the gate to the next one, and dying is permanent: one shared save covers single player and co-op, and a lost run wipes everything.
 
-**Current state (first slice):** a playable single-player slice for iPhone and Android, built by GitHub Actions. Co-op, the full weapon/accessory catalog, PC and browser builds come next (see the roadmap at the bottom of the chat).
+**Current state (first slice):** a playable single-player slice for iPhone and Android. For now GitHub Actions builds the **iOS IPA** automatically (the test device is an iPhone); the Android APK workflow is kept manual-only (`workflow_dispatch`). Co-op, the full weapon/accessory catalog, PC and browser builds come next (see the roadmap at the bottom of the chat).
 
 > Placeholder art only right now: rectangles, circles and batched points. Movement, room generation, combat, permadeath save and the control editor are real.
 
@@ -105,8 +105,8 @@ The native `android/` and `ios/` folders are generated during CI by `tool/scaffo
 
 All builds run on GitHub Actions (public repo, free minutes) with caching for the Blood toolchain, Flutter SDK, Gradle and CocoaPods. Flutter is pinned to 3.44.9 and Blood to 0.0.28 so builds stay reproducible.
 
-- **Android** — `Android` workflow uploads artifact `k2ran-android-apk` (`k2ran-android.apk`, release, arm64-v8a, minSdk 28, debug-signed so it installs directly). On the phone: allow installing from the source you downloaded with, then open the APK.
-- **iPhone** — `iOS` workflow uploads artifact `k2ran-ios-unsigned-ipa` (`k2ran-ios-unsigned.ipa`, release, unsigned, arm64, iOS 17.4+). Install with a free Apple ID using Sideloadly or AltStore (it re-signs the unsigned IPA on your computer; free-account installs need re-signing every 7 days).
+- **iPhone (built automatically on push/PR)** — `iOS` workflow uploads artifact `k2ran-ios-unsigned-ipa` (`k2ran-ios-unsigned.ipa`, release, unsigned, arm64, iOS 17.4+). Install with a free Apple ID using Sideloadly or AltStore (it re-signs the unsigned IPA on your computer; free-account installs need re-signing every 7 days).
+- **Android (manual for now)** — `Android` workflow is `workflow_dispatch` only while the test device is an iPhone. When run, it uploads artifact `k2ran-android-apk` (`k2ran-android.apk`, release, arm64-v8a, minSdk 28, debug-signed so it installs directly). On the phone: allow installing from the source you downloaded with, then open the APK.
 
 ### Local development
 

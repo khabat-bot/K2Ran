@@ -1,8 +1,8 @@
 name: Android
 
+# Manual only for now: the current test device is iPhone, so pushes and PRs
+# build the iOS IPA. Run this workflow by hand when an APK is needed.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
