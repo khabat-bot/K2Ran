@@ -129,7 +129,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           if (!_started) {
             _viewH = CoreLayout.viewHeight;
             _viewW = (_viewH * screenSize.width / screenSize.height)
-                .clamp(CoreLayout.minViewWidth, CoreLayout.maxViewWidth);
+                .clamp(CoreLayout.minViewWidth, CoreLayout.maxViewWidth)
+                .toDouble();
             _controller.startRun(
               seed: widget.run.seed,
               roomIndex: widget.run.roomIndex,
@@ -297,7 +298,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildHud(HudState hud) {
-    final hpRatio = hud.maxHp <= 0 ? 0.0 : (hud.hp / hud.maxHp).clamp(0.0, 1.0);
+    final hpRatio = hud.maxHp <= 0 ? 0.0 : (hud.hp / hud.maxHp).clamp(0.0, 1.0).toDouble();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

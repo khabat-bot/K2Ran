@@ -103,7 +103,7 @@ The native `android/` and `ios/` folders are generated during CI by `tool/scaffo
 
 ## Builds and testing
 
-All builds run on GitHub Actions (public repo, free minutes) with caching for the Blood toolchain, Flutter SDK, Gradle and CocoaPods.
+All builds run on GitHub Actions (public repo, free minutes) with caching for the Blood toolchain, Flutter SDK, Gradle and CocoaPods. Flutter is pinned to 3.44.9 and Blood to 0.0.28 so builds stay reproducible.
 
 - **Android** — `Android` workflow uploads artifact `k2ran-android-apk` (`k2ran-android.apk`, release, arm64-v8a, minSdk 28, debug-signed so it installs directly). On the phone: allow installing from the source you downloaded with, then open the APK.
 - **iPhone** — `iOS` workflow uploads artifact `k2ran-ios-unsigned-ipa` (`k2ran-ios-unsigned.ipa`, release, unsigned, arm64, iOS 17.4+). Install with a free Apple ID using Sideloadly or AltStore (it re-signs the unsigned IPA on your computer; free-account installs need re-signing every 7 days).

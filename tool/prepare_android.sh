@@ -31,23 +31,23 @@ text = path.read_text()
 
 # Blood's android-arm64 target is built against API 28; the core only ships arm64-v8a.
 if path.suffix == ".kts":
-    if re.search(r"minSdk\s*=\s*\d+", text):
-        text = re.sub(r"minSdk\s*=\s*\d+", "minSdk = 28", text, count=1)
+    if re.search(r"minSdk\s*=", text):
+        text = re.sub(r"minSdk\s*=\s*[^\n]+", "minSdk = 28", text, count=1)
     else:
-        text = re.sub(r"minSdkVersion\s+\d+", "minSdkVersion 28", text, count=1)
+        text = re.sub(r"minSdkVersion\s+[^\n]+", "minSdkVersion 28", text, count=1)
     if "abiFilters" not in text:
         text = re.sub(
-            r"(minSdk\s*=\s*28\s*\n)",
+            r"(minSdk\s*=\s*28[ \t]*\n)",
             r"\1        ndk {\n            abiFilters += listOf(\"arm64-v8a\")\n        }\n",
             text,
             count=1,
         )
 else:
-    if re.search(r"minSdkVersion\s+\d+", text):
-        text = re.sub(r"minSdkVersion\s+\d+", "minSdkVersion 28", text, count=1)
+    if re.search(r"minSdkVersion\s+", text):
+        text = re.sub(r"minSdkVersion\s+[^\n]+", "minSdkVersion 28", text, count=1)
     if "abiFilters" not in text:
         text = re.sub(
-            r"(minSdkVersion\s+28\s*\n)",
+            r"(minSdkVersion\s+28[ \t]*\n)",
             r"\1        ndk {\n            abiFilters \"arm64-v8a\"\n        }\n",
             text,
             count=1,

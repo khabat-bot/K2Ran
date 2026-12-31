@@ -44,7 +44,10 @@ class _JoystickControlState extends State<JoystickControl> {
       _active = true;
     });
     final norm = delta / maxR;
-    widget.onChanged(Offset(norm.dx.clamp(-1.0, 1.0), norm.dy.clamp(-1.0, 1.0)));
+    widget.onChanged(Offset(
+      norm.dx.clamp(-1.0, 1.0).toDouble(),
+      norm.dy.clamp(-1.0, 1.0).toDouble(),
+    ));
   }
 
   void _release() {

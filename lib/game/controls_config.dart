@@ -76,10 +76,10 @@ class ControlGeom {
     final opacity = (value['opacity'] as num?)?.toDouble();
     if (x == null || y == null || size == null || opacity == null) return null;
     return ControlGeom(
-      x: x.clamp(0.0, 1.0),
-      y: y.clamp(0.0, 1.0),
-      size: size.clamp(minSize, maxSize),
-      opacity: opacity.clamp(minOpacity, 1.0),
+      x: x.clamp(0.0, 1.0).toDouble(),
+      y: y.clamp(0.0, 1.0).toDouble(),
+      size: size.clamp(minSize, maxSize).toDouble(),
+      opacity: opacity.clamp(minOpacity, 1.0).toDouble(),
     );
   }
 

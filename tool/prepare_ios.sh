@@ -49,6 +49,7 @@ sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET
 
 if [ -f ios/Podfile ]; then
   sed -i '' -E "s/^# *platform :ios, '[0-9.]+'/platform :ios, '17.4'/" ios/Podfile
+  sed -i '' -E "s/^platform :ios, '[0-9.]+'/platform :ios, '17.4'/" ios/Podfile
 fi
 
 echo "Prepared iOS project with $(basename "$lib_path")"

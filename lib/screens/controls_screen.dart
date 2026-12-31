@@ -124,7 +124,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                     builder: (context, box) {
                       final w = box.maxWidth;
                       final h = box.maxHeight;
-                      final scale = (h / 400.0).clamp(0.55, 1.5);
+                      final scale = (h / 400.0).clamp(0.55, 1.5).toDouble();
                       return Stack(
                         children: [
                           Positioned(
@@ -151,8 +151,8 @@ class _ControlsScreenState extends State<ControlsScreen> {
                                   onPanStart: (_) => setState(() => _selected = id),
                                   onPanUpdate: (details) {
                                     final current = layout[id]!;
-                                    final nx = (current.x + details.delta.dx / w).clamp(0.02, 0.98);
-                                    final ny = (current.y + details.delta.dy / h).clamp(0.02, 0.98);
+                                    final nx = (current.x + details.delta.dx / w).clamp(0.02, 0.98).toDouble();
+                                    final ny = (current.y + details.delta.dy / h).clamp(0.02, 0.98).toDouble();
                                     setState(() {
                                       layout[id] = current.copyWith(x: nx, y: ny);
                                     });
@@ -257,7 +257,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                             ),
                             Expanded(
                               child: Slider(
-                                value: geom.size.clamp(ControlGeom.minSize, ControlGeom.maxSize),
+                                value: geom.size.clamp(ControlGeom.minSize, ControlGeom.maxSize).toDouble(),
                                 min: ControlGeom.minSize,
                                 max: ControlGeom.maxSize,
                                 activeColor: _accentFor(selected),
@@ -287,7 +287,7 @@ class _ControlsScreenState extends State<ControlsScreen> {
                             ),
                             Expanded(
                               child: Slider(
-                                value: geom.opacity.clamp(ControlGeom.minOpacity, 1.0),
+                                value: geom.opacity.clamp(ControlGeom.minOpacity, 1.0).toDouble(),
                                 min: ControlGeom.minOpacity,
                                 max: 1.0,
                                 activeColor: _accentFor(selected),
