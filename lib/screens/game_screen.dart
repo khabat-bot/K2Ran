@@ -79,8 +79,9 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     }
     final dt = (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
     _lastElapsed = elapsed;
-    _controller.advance(dt);
-    _frame.value++;
+    if (_controller.advance(dt)) {
+      _frame.value++;
+    }
   }
 
   void _togglePause() {

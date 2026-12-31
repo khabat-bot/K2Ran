@@ -22,7 +22,7 @@ class RenderScratch {
         bullets = Float32List(CoreLayout.maxBullets * 2),
         trails = Float32List(CoreLayout.maxBullets * 4),
         particles = Float32List(CoreLayout.maxParticles * 2),
-        stars = Float32List(64 * 2);
+        stars = Float32List(48 * 2);
 
   final Float32List crawlers;
   final Float32List flyers;
@@ -40,13 +40,15 @@ class RenderScratch {
 
 /// Flat three-colour pixel-print renderer. Everything is squares, rects and
 /// hard outlines: no gradients, no glows, no soft shadows. Reads the core's
-/// state buffers directly and follows the core's camera.
+/// state buffers directly and follows the core's camera. A single Paint object
+/// is reused for every draw so a frame allocates almost nothing.
 class GamePainter extends CustomPainter {
   GamePainter({required this.world, required this.scratch, required Listenable repaint})
       : super(repaint: repaint);
 
   final CoreWorld world;
   final RenderScratch scratch;
+  final Paint _p = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -58,7 +60,6 @@ class GamePainter extends CustomPainter {
 
     final camX = f[CoreLayout.pfCamX];
     final camY = f[CoreLayout.pfCamY];
-
     final scale = math.min(size.width / viewW, size.height / viewH);
     final ox = (size.width - viewW * scale) / 2;
     final oy = (size.height - viewH * scale) / 2;
@@ -87,13 +88,32 @@ class GamePainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _fill(Canvas canvas, double x, double y, double w, double h, Color color) {
+    _p
+      ..style = PaintingStyle.fill
+      ..color = color;
+    canvas.drawRect(Rect.fromLTWH(x, y, w, h), _p);
+  }
+
+  void _points(Canvas canvas, Float32List buf, int count, Color color, double width, StrokeCap cap) {
+    _p
+      ..style = PaintingStyle.fill
+      ..color = color
+      ..strokeWidth = width
+      ..strokeCap = cap;
+    canvas.drawRawPoints(PointMode.points, Float32List.view(buf.buffer, 0, count * 2), _p);
+  }
+
   void _paintBackdrop(Canvas canvas, Size size, double scale, double camX, int seed, int room) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = K2Palette.ink);
+    _p
+      ..style = PaintingStyle.fill
+      ..color = K2Palette.ink;
+    canvas.drawRect(Offset.zero & size, _p);
 
     // Sparse square stars.
     final seedMix = (seed * 31 + room * 7919) & 0x7FFFFFFF;
     var starCount = 0;
-    for (var i = 0; i < 64; i++) {
+    for (var i = 0; i < 48; i++) {
       final h = (seedMix + i * 2654435761) & 0x7FFFFFFF;
       final hx = (h % 1000) / 1000.0;
       final hy = ((h ~/ 1000) % 1000) / 1000.0;
@@ -104,30 +124,21 @@ class GamePainter extends CustomPainter {
       scratch.stars[starCount * 2 + 1] = hy * size.height * 0.55;
       starCount++;
     }
-    if (starCount > 0) {
-      canvas.drawRawPoints(
-        PointMode.points,
-        Float32List.view(scratch.stars.buffer, 0, starCount * 2),
-        Paint()
-          ..color = K2Palette.bone.withValues(alpha: 0.30)
-          ..strokeWidth = 2.0
-          ..strokeCap = StrokeCap.square,
-      );
-    }
+    _points(canvas, scratch.stars, starCount, K2Palette.bone.withValues(alpha: 0.30), 2.0, StrokeCap.square);
 
-    // Flat crescent moon: one muted disc with a background-coloured bite.
+    // Flat crescent moon.
     final moon = Offset(size.width * 0.80, size.height * 0.24);
     final moonR = math.min(size.width, size.height) * 0.085;
-    canvas.drawCircle(moon, moonR, Paint()..color = K2Palette.boneDim);
-    canvas.drawCircle(
-      moon + Offset(moonR * 0.42, -moonR * 0.18),
-      moonR * 0.95,
-      Paint()..color = K2Palette.ink,
-    );
+    _p
+      ..style = PaintingStyle.fill
+      ..color = K2Palette.boneDim;
+    canvas.drawCircle(moon, moonR, _p);
+    _p.color = K2Palette.ink;
+    canvas.drawCircle(moon + Offset(moonR * 0.42, -moonR * 0.18), moonR * 0.95, _p);
 
-    // Two flat, stepped skyline layers that drift at different speeds.
-    _paintSkyline(canvas, size, scale, camX, seedMix, 0.13, 74.0, 46.0, 108.0, K2Palette.ink2);
-    _paintSkyline(canvas, size, scale, camX, seedMix, 0.26, 58.0, 30.0, 86.0, K2Palette.ink2b);
+    // Two flat, stepped skyline layers drifting at different speeds.
+    _paintSkyline(canvas, size, scale, camX, seedMix, 0.13, 112.0, 46.0, 108.0, K2Palette.ink2);
+    _paintSkyline(canvas, size, scale, camX, seedMix, 0.26, 88.0, 30.0, 86.0, K2Palette.ink2b);
   }
 
   void _paintSkyline(
@@ -147,24 +158,20 @@ class GamePainter extends CustomPainter {
     final startIndex = ((scroll - spacing) / spacing).floor();
     final count = (size.width / spacing).ceil() + 3;
     final baseY = size.height * 0.90;
-    final paint = Paint()..color = color;
+    _p
+      ..style = PaintingStyle.fill
+      ..color = color;
     for (var i = 0; i <= count; i++) {
       final idx = startIndex + i;
       final h = ((seedMix + idx * 2654435761 + 40503) & 0x7FFFFFFF) % 1000;
       final height = (minH + (h / 1000.0) * (maxH - minH)) * scale;
       final x = idx * spacing - scroll;
-      canvas.drawRect(Rect.fromLTWH(x, baseY - height, spacing - 2 * scale, height + size.height), paint);
+      canvas.drawRect(Rect.fromLTWH(x, baseY - height, spacing - 2 * scale, height + size.height), _p);
     }
-    // Ground band above the skyline feet so the scene sits on a horizon.
-    canvas.drawRect(Rect.fromLTWH(0, baseY, size.width, size.height - baseY), paint);
+    canvas.drawRect(Rect.fromLTWH(0, baseY, size.width, size.height - baseY), _p);
   }
 
   void _paintPlatforms(Canvas canvas, Float32List f, Int64List ints, double left, double right) {
-    final ink = Paint()..color = K2Palette.ink;
-    final fill = Paint()..color = K2Palette.ink3;
-    final cap = Paint()..color = K2Palette.bone;
-    final barPaint = Paint()..color = K2Palette.bone;
-
     final count = ints[CoreLayout.piPlatforms];
     for (var i = 0; i < count; i++) {
       final base = CoreLayout.fPlatforms + i * CoreLayout.platformStride;
@@ -175,26 +182,25 @@ class GamePainter extends CustomPainter {
       if (x + w < left || x > right) continue;
 
       if (h > CoreLayout.solidMinHeight) {
-        canvas.drawRect(Rect.fromLTWH(x, y, w, h), ink);
-        canvas.drawRect(Rect.fromLTWH(x + 3, y + 3, w - 6, h - 3), fill);
-        canvas.drawRect(Rect.fromLTWH(x + 3, y + 3, w - 6, 8), cap);
-        canvas.drawRect(Rect.fromLTWH(x + 3, y + 11, w - 6, 3), ink);
-        // A few ink ticks inside the block read as cut-paper texture.
+        _fill(canvas, x, y, w, h, K2Palette.ink);
+        _fill(canvas, x + 3, y + 3, w - 6, h - 3, K2Palette.ink3);
+        _fill(canvas, x + 3, y + 3, w - 6, 8, K2Palette.bone);
+        _fill(canvas, x + 3, y + 11, w - 6, 3, K2Palette.ink);
         if (h > 70 && w > 60) {
-          final tick = Paint()..color = K2Palette.ink.withValues(alpha: 0.6);
+          final tick = K2Palette.ink.withValues(alpha: 0.6);
           var tx = x + 16.0;
           while (tx < x + w - 14.0) {
-            canvas.drawRect(Rect.fromLTWH(tx, y + 28, 8, 4), tick);
+            _fill(canvas, tx, y + 28, 8, 4, tick);
             tx += 34.0;
           }
         }
       } else {
-        canvas.drawRect(Rect.fromLTWH(x - 2, y - 2, w + 4, h + 4), ink);
-        canvas.drawRect(Rect.fromLTWH(x, y, w, h), barPaint);
-        final notch = Paint()..color = K2Palette.ink.withValues(alpha: 0.85);
+        _fill(canvas, x - 2, y - 2, w + 4, h + 4, K2Palette.ink);
+        _fill(canvas, x, y, w, h, K2Palette.bone);
+        final notch = K2Palette.ink.withValues(alpha: 0.85);
         var nx = x + 10.0;
         while (nx < x + w - 12.0) {
-          canvas.drawRect(Rect.fromLTWH(nx, y + 5, 6, 4), notch);
+          _fill(canvas, nx, y + 5, 6, 4, notch);
           nx += 26.0;
         }
       }
@@ -209,34 +215,26 @@ class GamePainter extends CustomPainter {
     final open = ints[CoreLayout.piGateOpen] != 0;
     final frame = open ? K2Palette.bone : K2Palette.vermilion;
 
-    canvas.drawRect(Rect.fromLTWH(gx - 6, gy - 6, gw + 12, gh + 12), Paint()..color = K2Palette.ink);
-    canvas.drawRect(Rect.fromLTWH(gx - 2, gy - 2, gw + 4, gh + 4), Paint()..color = K2Palette.ink2);
-    final framePaint = Paint()..color = frame;
-    // Frame: top lintel + two side posts.
-    canvas.drawRect(Rect.fromLTWH(gx - 2, gy - 2, gw + 4, 10), framePaint);
-    canvas.drawRect(Rect.fromLTWH(gx - 2, gy - 2, 9, gh + 4), framePaint);
-    canvas.drawRect(Rect.fromLTWH(gx + gw - 7, gy - 2, 9, gh + 4), framePaint);
-    // Threshold slab.
-    canvas.drawRect(Rect.fromLTWH(gx - 10, gy + gh - 4, gw + 20, 8), framePaint);
-    canvas.drawRect(Rect.fromLTWH(gx - 10, gy + gh + 4, gw + 20, 4), Paint()..color = K2Palette.ink);
+    _fill(canvas, gx - 6, gy - 6, gw + 12, gh + 12, K2Palette.ink);
+    _fill(canvas, gx - 2, gy - 2, gw + 4, gh + 4, K2Palette.ink2);
+    _fill(canvas, gx - 2, gy - 2, gw + 4, 10, frame);
+    _fill(canvas, gx - 2, gy - 2, 9, gh + 4, frame);
+    _fill(canvas, gx + gw - 7, gy - 2, 9, gh + 4, frame);
+    _fill(canvas, gx - 10, gy + gh - 4, gw + 20, 8, frame);
+    _fill(canvas, gx - 10, gy + gh + 4, gw + 20, 4, K2Palette.ink);
 
     if (open) {
-      // Blinking pixel chevrons marching upward.
       final step = (time * 5.0).floor() % 4;
-      final chevron = Paint()..color = K2Palette.ochre;
       for (var i = 0; i < 3; i++) {
         final cy = gy + gh - 30 - i * 30 - step * 7;
         if (cy < gy + 12 || cy > gy + gh - 14) continue;
-        canvas.drawRect(Rect.fromLTWH(gx + gw / 2 - 14, cy, 28, 5), chevron);
-        canvas.drawRect(Rect.fromLTWH(gx + gw / 2 - 9, cy - 5, 18, 5), chevron);
-        canvas.drawRect(Rect.fromLTWH(gx + gw / 2 - 4, cy - 10, 8, 5), chevron);
+        _fill(canvas, gx + gw / 2 - 14, cy, 28, 5, K2Palette.ochre);
+        _fill(canvas, gx + gw / 2 - 9, cy - 5, 18, 5, K2Palette.ochre);
+        _fill(canvas, gx + gw / 2 - 4, cy - 10, 8, 5, K2Palette.ochre);
       }
     } else {
-      // Locked: solid vermilion slab bars.
-      final bar = Paint()..color = K2Palette.vermilion;
       for (var i = 0; i < 4; i++) {
-        final by = gy + 22 + i * 26.0;
-        canvas.drawRect(Rect.fromLTWH(gx + 8, by, gw - 16, 10), bar);
+        _fill(canvas, gx + 8, gy + 22 + i * 26.0, gw - 16, 10, K2Palette.vermilion);
       }
     }
   }
@@ -253,14 +251,7 @@ class GamePainter extends CustomPainter {
       count++;
     }
     if (count == 0) return;
-    canvas.drawRawPoints(
-      PointMode.points,
-      Float32List.view(scratch.particles.buffer, 0, count * 2),
-      Paint()
-        ..color = K2Palette.bone.withValues(alpha: 0.8)
-        ..strokeWidth = 6
-        ..strokeCap = StrokeCap.square,
-    );
+    _points(canvas, scratch.particles, count, K2Palette.bone.withValues(alpha: 0.8), 6, StrokeCap.square);
   }
 
   void _paintEnemies(Canvas canvas, Float32List f, Int64List ints, double left, double right) {
@@ -316,49 +307,30 @@ class GamePainter extends CustomPainter {
       }
     }
 
-    final ink = Paint()
-      ..color = K2Palette.ink
-      ..strokeCap = StrokeCap.square;
-    final red = Paint()
-      ..color = K2Palette.vermilion
-      ..strokeCap = StrokeCap.square;
-
-    // Crawlers: solid vermilion blocks.
+    const square = StrokeCap.square;
+    const round = StrokeCap.round;
     if (crawlerCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.crawlers.buffer, 0, crawlerCount * 2), ink..strokeWidth = 38);
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.crawlers.buffer, 0, crawlerCount * 2), red..strokeWidth = 28);
+      _points(canvas, scratch.crawlers, crawlerCount, K2Palette.ink, 38, square);
+      _points(canvas, scratch.crawlers, crawlerCount, K2Palette.vermilion, 28, square);
     }
-    // Flyers: hollow vermilion squares with an ink core.
     if (flyerCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flyers.buffer, 0, flyerCount * 2), ink..strokeWidth = 34);
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flyers.buffer, 0, flyerCount * 2), red..strokeWidth = 24);
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flyerCores.buffer, 0, flyerCoreCount * 2), ink..strokeWidth = 9);
+      _points(canvas, scratch.flyers, flyerCount, K2Palette.ink, 34, square);
+      _points(canvas, scratch.flyers, flyerCount, K2Palette.vermilion, 24, square);
+      _points(canvas, scratch.flyerCores, flyerCoreCount, K2Palette.ink, 9, square);
     }
-    // Brutes: heavy red blocks with a bone eye.
     if (bruteCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.brutes.buffer, 0, bruteCount * 2), ink..strokeWidth = 72);
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.brutes.buffer, 0, bruteCount * 2), red..strokeWidth = 60);
-      canvas.drawRawPoints(
-        PointMode.points,
-        Float32List.view(scratch.bruteEyes.buffer, 0, bruteEyeCount * 2),
-        Paint()
-          ..color = K2Palette.bone
-          ..strokeWidth = 14
-          ..strokeCap = StrokeCap.square,
-      );
+      _points(canvas, scratch.brutes, bruteCount, K2Palette.ink, 72, square);
+      _points(canvas, scratch.brutes, bruteCount, K2Palette.vermilion, 60, square);
+      _points(canvas, scratch.bruteEyes, bruteEyeCount, K2Palette.bone, 14, square);
     }
-    // Single-frame bone flash on hit.
-    final flashPaint = Paint()
-      ..color = K2Palette.bone
-      ..strokeCap = StrokeCap.square;
     if (flashCrawlerCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flashCrawlers.buffer, 0, flashCrawlerCount * 2), flashPaint..strokeWidth = 28);
+      _points(canvas, scratch.flashCrawlers, flashCrawlerCount, K2Palette.bone, 28, square);
     }
     if (flashFlyerCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flashFlyers.buffer, 0, flashFlyerCount * 2), flashPaint..strokeWidth = 24);
+      _points(canvas, scratch.flashFlyers, flashFlyerCount, K2Palette.bone, 24, round);
     }
     if (flashBruteCount > 0) {
-      canvas.drawRawPoints(PointMode.points, Float32List.view(scratch.flashBrutes.buffer, 0, flashBruteCount * 2), flashPaint..strokeWidth = 60);
+      _points(canvas, scratch.flashBrutes, flashBruteCount, K2Palette.bone, 60, square);
     }
   }
 
@@ -383,32 +355,20 @@ class GamePainter extends CustomPainter {
       trailCount++;
     }
     if (trailCount > 0) {
+      _p
+        ..style = PaintingStyle.fill
+        ..color = K2Palette.ochre.withValues(alpha: 0.8)
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.square;
       canvas.drawRawPoints(
         PointMode.lines,
         Float32List.view(scratch.trails.buffer, 0, trailCount * 4),
-        Paint()
-          ..color = K2Palette.ochre.withValues(alpha: 0.8)
-          ..strokeWidth = 4
-          ..strokeCap = StrokeCap.square,
+        _p,
       );
     }
     if (count > 0) {
-      canvas.drawRawPoints(
-        PointMode.points,
-        Float32List.view(scratch.bullets.buffer, 0, count * 2),
-        Paint()
-          ..color = K2Palette.ink
-          ..strokeWidth = 18
-          ..strokeCap = StrokeCap.square,
-      );
-      canvas.drawRawPoints(
-        PointMode.points,
-        Float32List.view(scratch.bullets.buffer, 0, count * 2),
-        Paint()
-          ..color = K2Palette.ochre
-          ..strokeWidth = 10
-          ..strokeCap = StrokeCap.square,
-      );
+      _points(canvas, scratch.bullets, count, K2Palette.ink, 18, StrokeCap.square);
+      _points(canvas, scratch.bullets, count, K2Palette.ochre, 10, StrokeCap.square);
     }
   }
 
@@ -423,7 +383,6 @@ class GamePainter extends CustomPainter {
     final dashT = f[CoreLayout.pfDashT];
     final muzzle = f[CoreLayout.pfMuzzle];
 
-    // Squash & stretch from vertical speed.
     var stretch = 0.0;
     if (f[CoreLayout.pfOnGround] < 0.5) {
       stretch = (vy / 4500.0).clamp(-0.10, 0.16).toDouble();
@@ -431,42 +390,36 @@ class GamePainter extends CustomPainter {
     final sx = 1.0 - stretch * 0.5;
     final sy = 1.0 + stretch;
 
-    // Dash afterimages (two flat silhouettes).
+    // Dash afterimages.
     if (dashT > 0) {
       final dir = f[CoreLayout.pfVx] >= 0 ? 1.0 : -1.0;
       for (var i = 1; i <= 2; i++) {
-        canvas.drawRect(
-          Rect.fromCenter(center: Offset(px - dir * i * 22, py), width: 34, height: 52),
-          Paint()..color = K2Palette.bone.withValues(alpha: 0.22 - i * 0.08),
-        );
+        _p
+          ..style = PaintingStyle.fill
+          ..color = K2Palette.bone.withValues(alpha: 0.22 - i * 0.08);
+        canvas.drawRect(Rect.fromCenter(center: Offset(px - dir * i * 22, py), width: 34, height: 52), _p);
       }
     }
 
-    final flicker = invuln > 0 && ((time * 20).floor() % 2 == 0);
-    if (flicker) return;
+    if (invuln > 0 && ((time * 20).floor() % 2 == 0)) return;
 
     canvas.save();
     canvas.translate(px, py);
     canvas.scale(sx, sy);
 
-    final ink = Paint()..color = K2Palette.ink;
-    final bone = Paint()..color = K2Palette.bone;
-
-    // Pixel figure: ink frame, bone body, ink belt and visor, ochre gun.
-    canvas.drawRect(const Rect.fromLTWH(-19, -29, 38, 58), ink);
-    canvas.drawRect(const Rect.fromLTWH(-15, -25, 30, 50), bone);
-    canvas.drawRect(const Rect.fromLTWH(-15, 5, 30, 5), ink);
-    canvas.drawRect(Rect.fromLTWH(facing > 0 ? 1 : -14, -19, 13, 8), ink);
+    _fill(canvas, -19, -29, 38, 58, K2Palette.ink);
+    _fill(canvas, -15, -25, 30, 50, K2Palette.bone);
+    _fill(canvas, -15, 5, 30, 5, K2Palette.ink);
+    _fill(canvas, facing > 0 ? 1 : -14, -19, 13, 8, K2Palette.ink);
 
     canvas.save();
     canvas.translate(0, -8);
     canvas.rotate(math.atan2(aimY, aimX));
-    canvas.drawRect(const Rect.fromLTWH(2, -6, 40, 12), ink);
-    canvas.drawRect(const Rect.fromLTWH(5, -3, 34, 6), Paint()..color = K2Palette.ochre);
+    _fill(canvas, 2, -6, 40, 12, K2Palette.ink);
+    _fill(canvas, 5, -3, 34, 6, K2Palette.ochre);
     if (muzzle > 0) {
-      final flash = Paint()..color = K2Palette.bone;
-      canvas.drawRect(const Rect.fromLTWH(42, -6, 14, 12), flash);
-      canvas.drawRect(const Rect.fromLTWH(47, -12, 8, 24), flash);
+      _fill(canvas, 42, -6, 14, 12, K2Palette.bone);
+      _fill(canvas, 47, -12, 8, 24, K2Palette.bone);
     }
     canvas.restore();
 

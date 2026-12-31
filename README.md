@@ -44,7 +44,7 @@ K2Ran is a 2D co-op room-clearing sidescroller for 1–8 players. Rooms are proc
 | Touch input and control customization | **Flutter widgets + raw `Listener`** | Multi-touch joysticks and buttons without a gesture-arena fight; positions/size/opacity are plain data saved to preferences. |
 | Simulation, enemy AI, collision, game logic, camera | **Blood** (`core/`) | CPU-heavy work on weak phones: level generation, movement physics, collision forgiveness, spatial hash, enemy AI, bullets, camera, events, gate and permadeath state. Compiled to native code and called over a tiny C ABI. |
 | UI kit / palette | **`lib/ui/`** | Custom flat `PixelButton`, `PixelPanel`, slider theme and one palette. No default Material buttons, chips, cards or gradients. |
-| Audio | **`audioplayers` + synthesized WAVs** | `tool/gen_sfx.dart` writes every SFX and the 16 s music loop into `assets/sfx/` at build time. No third-party sound assets, no network, no account. |
+| Audio | **Native AVAudioPlayer engine + synthesized WAVs** | `tool/gen_sfx.dart` writes every SFX and the music loop into `assets/sfx/` at build time. On iOS, `tool/prepare_ios.sh` injects `tool/ios_k2audio.swift` into `AppDelegate.swift`: it preloads pooled AVAudioPlayer voices and loops music over a tiny `k2ran/audio` method channel, so playback never loads assets or swaps players mid-game. No third-party audio plugin, assets, network or account. (The manual Android workflow is silent until a matching native channel is added.) |
 | Networking (next milestone) | **Flutter + WebRTC data channels** | Flutter has packages for WebRTC on iOS/Android/desktop/web. Host-authoritative simulation in Blood; peers send input and receive snapshots. See the online plan below. |
 | Save / settings storage | **`shared_preferences`** | One small JSON record for the shared run and one for controls; reliable on iOS and Android, works on desktop later. |
 
@@ -71,6 +71,14 @@ Exports: `k2ran_version()`, `k2ran_init(ints, floats, seed, roomIndex, viewWidth
 `ints[piEvents]` is cleared at the start of each step and reports what happened: jump, double jump, dash, shoot, enemy hit, kill, player hurt, gate opened, death, next room, hard landing. The shell turns those bits into sounds, haptics and hitstop — the core stays platform-agnostic. Layout constants live in `core/core.blood` and `lib/core/core_layout.dart` and share `ABI_VERSION = 3`.
 
 The core is simulated at a fixed 60 Hz step from a Flutter `Ticker`; rendering reads the state buffers directly, including the core's camera.
+
+### Performance notes
+
+- The renderer repaints only when a simulation step actually ran (at most 60 fps even on 120 Hz ProMotion screens), and not at all during hitstop or pause.
+- Catch-up is capped at two simulation steps per frame, so a slow device never death-spirals.
+- The HUD rebuilds on discrete changes, while the level progress marker is throttled to about 12 updates per second instead of every step.
+- The painter reuses a single `Paint` object and pre-allocated float buffers: frames allocate almost nothing, and only platforms/enemies/bullets inside the camera window are drawn.
+- Sound effects are throttled (shoot/hit/kill/land) and played from preloaded native voice pools with no per-sound file or channel-plugin work; music loops on its own player. The audio session uses `playback` + `mixWithOthers` and is reactivated when the app becomes active again.
 
 ### Design notes from research
 
@@ -100,7 +108,7 @@ The goal is Terraria-scale content (hundreds of each) without hand-authoring hun
 ```
 core/                       Blood simulation core (package.blood, core.blood, in-file tests)
 lib/
-  audio/                    pooled SFX/music player (audioplayers)
+  audio/                    MethodChannel bridge to the native sound engine
   core/                     C ABI bindings, buffer layout, FFI loader
   game/                     controller (fixed step, hitstop, events), painter, touch widgets, controls config
   screens/                  home, game, controls editor
@@ -111,9 +119,10 @@ assets/
   sfx/                      generated at build time by tool/gen_sfx.dart
 tool/
   gen_sfx.dart              synthesizes all SFX + the looping music track (pure Dart)
+  ios_k2audio.swift         native preloaded AVAudioPlayer engine injected into AppDelegate.swift
   scaffold_platforms.sh     generates android/ios with the current Flutter SDK
   prepare_android.sh        minSdk 28, copies libk2ran_core.so into arm64-v8a jniLibs, app label
-  prepare_ios.sh            links libk2ran_core.a, iOS 17.4 floor, landscape, display name
+  prepare_ios.sh            links libk2ran_core.a, iOS 17.4 floor, landscape, display name, injects K2Audio
 .github/workflows/
   core.yml                  Blood check/test + host build
   android.yml               manual: Blood android-arm64 + Flutter analyze/test + release APK
@@ -158,7 +167,7 @@ Blood 0.0.28 installs from its GitHub release archives (`blood-0.0.28-linux-x86_
 ### Credits
 
 - Font: **Silkscreen** by Jason Kottke, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
-- All sound effects and the music loop are synthesized by `tool/gen_sfx.dart`.
+- All sound effects and the music loop are synthesized by `tool/gen_sfx.dart`; playback uses the small native `K2Audio` engine in `tool/ios_k2audio.swift`.
 
 ---
 

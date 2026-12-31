@@ -128,6 +128,7 @@ class GameController {
   bool _deadNotified = false;
   double _accumulator = 0;
   double _hitstop = 0;
+  double _hudClock = 0;
 
   void startRun({
     required int seed,
@@ -142,31 +143,39 @@ class GameController {
     world.init(seed: seed, roomIndex: roomIndex, width: viewWidth, height: viewHeight);
     lastSavedRoom = world.roomIndex;
     _hitstop = 0;
+    _hudClock = 0;
     _publishHud(force: true);
   }
 
   /// Advance real time by [elapsedSeconds], stepping the fixed simulation.
-  void advance(double elapsedSeconds) {
-    if (elapsedSeconds <= 0) return;
+  /// Returns true when at least one simulation step ran, so the renderer can
+  /// skip repainting on in-between display ticks and during hitstop.
+  bool advance(double elapsedSeconds) {
+    if (elapsedSeconds <= 0) return false;
     if (elapsedSeconds > 0.1) elapsedSeconds = 0.1;
+    _hudClock += elapsedSeconds;
     // Hitstop: freeze the simulation for a few frames on kills and damage so
     // impacts have weight. The UI and audio keep running.
     if (_hitstop > 0) {
       _hitstop -= elapsedSeconds;
       if (_hitstop < 0) _hitstop = 0;
       _publishHud();
-      return;
+      return false;
     }
     _accumulator += elapsedSeconds;
     var steps = 0;
-    while (_accumulator >= fixedStep && steps < 4 && _hitstop <= 0) {
+    var stepped = false;
+    // Cap catch-up at two steps per frame so a slow device never death-spirals.
+    while (_accumulator >= fixedStep && steps < 2 && _hitstop <= 0) {
       _step(fixedStep);
       _accumulator -= fixedStep;
       steps++;
+      stepped = true;
       if (world.dead) break;
     }
-    if (_accumulator > fixedStep * 4) _accumulator = 0;
+    if (_accumulator > fixedStep * 2) _accumulator = 0;
     _publishHud();
+    return stepped;
   }
 
   void _step(double dt) {
@@ -250,7 +259,19 @@ class GameController {
       playerX: world.playerX,
       levelW: world.roomW,
     );
-    if (force || next != hud.value) {
+    final prev = hud.value;
+    final discrete = prev.room != next.room ||
+        prev.enemiesLeft != next.enemiesLeft ||
+        prev.hp != next.hp ||
+        prev.maxHp != next.maxHp ||
+        prev.kills != next.kills ||
+        prev.gateOpen != next.gateOpen ||
+        prev.dead != next.dead ||
+        prev.seed != next.seed;
+    // Progress moves every step while walking; only push it ~12 times a second.
+    final progressDue = _hudClock >= 0.08 && (prev.playerX != next.playerX || prev.levelW != next.levelW);
+    if (force || discrete || progressDue) {
+      _hudClock = 0;
       hud.value = next;
     }
   }

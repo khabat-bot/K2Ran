@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 const int sfxRate = 22050;
-const int musicRate = 16000;
+const int musicRate = 22050;
 
 void main() {
   final dir = Directory('assets/sfx');
@@ -169,46 +169,54 @@ Uint8List _wavBytes(Float64List samples, int rate) {
   return bytes.buffer.asUint8List();
 }
 
-/// A quiet 16-second chiptune loop: Am - F - C - G repeated, bass + arp + hats.
+/// A quiet looping chiptune track: Am - F - C - G repeated. Soft triangle pad,
+/// triangle bass, gentle triangle arpeggio and quiet noise ticks (no harsh square waves).
 void _writeMusic(Directory dir) {
-  const bpm = 120.0;
+  const bpm = 104.0;
   const beat = 60.0 / bpm;
   const bars = 8;
   final seconds = bars * 4 * beat;
   final n = (seconds * musicRate).round();
   final buf = Float64List(n);
 
-  // MIDI note helpers.
   double hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12.0).toDouble();
   const progressions = [
-    [45, 48, 52], // Am: A2 A3 C4? bass root + chord tones
-    [41, 45, 48], // F
-    [36, 40, 43], // C
-    [43, 47, 50], // G
+    [45, 48, 52, 55], // Am: A2, A3, C4, E4
+    [41, 45, 48, 52], // F
+    [36, 40, 43, 47], // C
+    [43, 47, 50, 52], // G
   ];
 
   for (var bar = 0; bar < bars; bar++) {
     final chord = progressions[bar % progressions.length];
     final barStart = bar * 4 * beat;
-    // Bass on each beat.
+    // Soft sustained pad.
+    for (var i = 1; i < chord.length; i++) {
+      _tone(buf, musicRate, barStart, 4 * beat * 0.96, hz(chord[i]), hz(chord[i]), Wave.triangle, 0.030, 0.15);
+    }
+    // Bass pulse on each beat, at a pitch phone speakers can reproduce.
     for (var b = 0; b < 4; b++) {
-      _tone(buf, musicRate, barStart + b * beat, beat * 0.9, hz(chord[0] - 12), hz(chord[0] - 12), Wave.triangle, 0.20, 0.5);
+      final freq = hz(chord[0]);
+      _tone(buf, musicRate, barStart + b * beat, beat * 0.85, freq, freq, Wave.triangle, 0.15, 0.5);
       if (b == 2) {
-        _tone(buf, musicRate, barStart + b * beat + beat * 0.5, beat * 0.4, hz(chord[0] - 5), hz(chord[0] - 5), Wave.triangle, 0.12, 0.6);
+        _tone(buf, musicRate, barStart + b * beat + beat * 0.5, beat * 0.35, hz(chord[0] + 7), hz(chord[0] + 7), Wave.triangle, 0.10, 0.6);
       }
     }
-    // Arp in 8th notes over the chord tones, two octaves up.
-    final arp = [chord[1] + 12, chord[2] + 12, chord[1] + 24, chord[2] + 12];
+    // Gentle triangle arpeggio over the chord tones.
+    final arp = [chord[1] + 12, chord[2] + 12, chord[3] + 12, chord[2] + 12];
     for (var i = 0; i < 8; i++) {
       final note = arp[i % arp.length];
-      _tone(buf, musicRate, barStart + i * beat * 0.5, beat * 0.42, hz(note), hz(note), Wave.square, 0.075, 0.7);
+      _tone(buf, musicRate, barStart + i * beat * 0.5, beat * 0.40, hz(note), hz(note), Wave.triangle, 0.070, 0.75);
+      if (i % 4 == 2) {
+        _tone(buf, musicRate, barStart + i * beat * 0.5 + beat * 0.25, beat * 0.32, hz(chord[1] + 24), hz(chord[1] + 24), Wave.triangle, 0.035, 0.8);
+      }
     }
-    // Soft hats on the off-beats.
+    // Quiet hat ticks on the off-beats.
     for (var i = 0; i < 8; i += 2) {
-      _tone(buf, musicRate, barStart + (i + 1) * beat * 0.5, 0.035, 1000, 6000, Wave.noise, 0.025, 0.9);
+      _tone(buf, musicRate, barStart + (i + 1) * beat * 0.5, 0.028, 900, 5000, Wave.noise, 0.018, 0.95);
     }
   }
-  _normalize(buf, 0.55);
+  _normalize(buf, 0.5);
   final bytes = _wavBytes(buf, musicRate);
   File('${dir.path}/music.wav').writeAsBytesSync(bytes);
 }

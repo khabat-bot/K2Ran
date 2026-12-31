@@ -783,7 +783,7 @@ priv fn simulate(
                                     let rr: f32 = f[eb + 6] + BULLET_RADIUS
                                     if dist2(bx, by, f[eb], f[eb + 1]) <= rr * rr {
                                         f[eb + 4] = f[eb + 4] - ONE_F
-                                        f[eb + 7] = 0.12
+                                        f[eb + 7] = 0.08
                                         ev = ev | EV_HIT
                                         f[eb + 2] = f[eb + 2] + bvx * 0.05
                                         f[eb + 3] = f[eb + 3] - 40.0
@@ -836,6 +836,10 @@ priv fn simulate(
     while ei < enemy_n {
         let eb0: u64 = F_ENEMIES + ei.to_u64() * ENEMY_STRIDE
         if f[eb0 + 4] > ZERO_F {
+            if f[eb0 + 7] > ZERO_F {
+                f[eb0 + 7] = f[eb0 + 7] - dt
+                if f[eb0 + 7] < ZERO_F { f[eb0 + 7] = ZERO_F }
+            }
             let ex0: f32 = f[eb0]
             let ey0: f32 = f[eb0 + 1]
             let er0: f32 = f[eb0 + 6]
